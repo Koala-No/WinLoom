@@ -52,7 +52,7 @@ python scripts/privacy-gate.py --repo .
 
 ## Contributors
 
-- **Hanqing (汉卿)** — Creator, architecture vision, live testing & maintainer
-- **Gemini** — Co-architect, modular scripts, test suite & documentation
+- **Hanqing (汉卿)**
+- **Gemini**
 
 License: [MIT](LICENSE)

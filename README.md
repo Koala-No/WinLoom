@@ -78,7 +78,7 @@ python scripts/privacy-gate.py --repo .
 
 ## 代码贡献者（Contributors）
 
-- **Hanqing (汉卿)** — 项目发起、架构理念、实战验证与维护
-- **Gemini** — 工程架构设计、模块化脚本与测试套件协同开发
+- **Hanqing (汉卿)**
+- **Gemini**
 
 License: [MIT](LICENSE)
