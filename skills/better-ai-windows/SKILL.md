@@ -54,6 +54,7 @@ Preview first when appropriate, then run user-approved modules in order:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts/modules/02-search-everything.ps1 -Autostart
    ```
+   *(Add `-Restore` to remove the `Everything_BetterAIWin` autostart Run value; the installed app stays intact. Preview with `-Restore -DryRun`.)*
 3. **OS Unlock (PS 5.1 & PS 7 UTF-8 Profiles + Elevated Unlock Script)**:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts/modules/03-os-unlock.ps1
@@ -63,6 +64,7 @@ Preview first when appropriate, then run user-approved modules in order:
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts/modules/04-mac-feel.ps1 -AutostartQuickLook
    ```
+   *(Add `-Restore` to remove the `QuickLook_BetterAIWin` autostart Run value; installed apps stay intact.)*
 5. **Universal Block-Zone Asset Tree (`zone` CLI)**:
    ```powershell
    python scripts/modules/05-zone-tree.py init --mode register-only --install-shim "$env:USERPROFILE\.better-ai-windows\bin"
@@ -75,7 +77,7 @@ Preview first when appropriate, then run user-approved modules in order:
    ```
 
 ### Step 4: Sync Across All Installed Coding Agents
-Automatically detect and inject the managed block into `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`, `~/.codex/AGENTS.md` (add `--workspace <path>` for Cursor or `--custom-file <path>` for DSH/Cline/Windsurf; `--root-map` and `--scoop-dir` automatically fall back to `config.json`):
+Automatically detect and inject the managed block into `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md`, `~/.codex/AGENTS.md`, and `~/.dsh/AGENTS.md` (DeepSeek Harness; add `--workspace <path>` for Cursor or `--custom-file <path>` for Cline/Windsurf/other agents; `--root-map` and `--scoop-dir` automatically fall back to `config.json`):
 ```powershell
 python scripts/modules/07-agent-sync.py sync
 ```

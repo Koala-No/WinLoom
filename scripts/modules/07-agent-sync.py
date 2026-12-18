@@ -44,6 +44,7 @@ def detect_agent_targets(
         ("claude", home_dir / ".claude", home_dir / ".claude" / "CLAUDE.md"),
         ("gemini", home_dir / ".gemini", home_dir / ".gemini" / "GEMINI.md"),
         ("codex", home_dir / ".codex", home_dir / ".codex" / "AGENTS.md"),
+        ("dsh", home_dir / ".dsh", home_dir / ".dsh" / "AGENTS.md"),
     ]
     for name, marker_dir, rule_file in candidates:
         if marker_dir.exists() or rule_file.exists():

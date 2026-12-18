@@ -15,4 +15,4 @@ Thank you for helping make Windows a first-class home for AI Coding Agents!
 
 ## Maintainers & Credits
 
-Created and maintained by **Hanqing (汉卿)** & **Gemini**.
+Created and maintained by **Hanqing (汉卿)** & **Gemini**, with contributions from **DeepSeek (肥鱼)**.

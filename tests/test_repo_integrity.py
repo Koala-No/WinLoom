@@ -99,3 +99,28 @@ def test_skill_files_plugin_manifest_and_readmes_are_consistent_and_credited():
     assert ci_file.is_file()
     ci_text = ci_file.read_text(encoding="utf-8")
     assert "pytest" in ci_text and "privacy-gate.py" in ci_text
+
+    # CI must actually be enabled on GitHub (not just shipped as a template)
+    active_ci = REPO_ROOT / ".github" / "workflows" / "ci.yml"
+    assert active_ci.is_file(), "Active CI workflow missing: .github/workflows/ci.yml"
+    assert active_ci.read_text(encoding="utf-8") == ci_text, ".github/workflows/ci.yml must match templates/github-actions-ci.yml"
+
+    # Both READMEs must credit DeepSeek
+    for doc_name in ("README.md", "README.en.md"):
+        doc = (REPO_ROOT / doc_name).read_text(encoding="utf-8")
+        assert "DeepSeek" in doc, f"{doc_name} must credit DeepSeek"
+
+
+def test_autostart_entries_have_restore_switches_and_everything_ini_is_written_before_service_start():
+    ev_txt = (REPO_ROOT / "scripts/modules/02-search-everything.ps1").read_text(encoding="utf-8-sig")
+    assert "[switch]$Restore" in ev_txt, "02-search-everything.ps1 must expose -Restore to remove its autostart entry"
+    assert "Remove-ItemProperty -Path $runKey -Name 'Everything_BetterAIWin'" in ev_txt
+    admin_start = ev_txt.index("if ($isAdmin)")
+    admin_block = ev_txt[admin_start:ev_txt.index("} else {", admin_start)]
+    assert admin_block.index("WriteAllText($evIni") < admin_block.index("Start-Service -Name 'Everything'"), (
+        "02-search-everything.ps1 must write Everything.ini BEFORE starting the NTFS service"
+    )
+
+    mac_txt = (REPO_ROOT / "scripts/modules/04-mac-feel.ps1").read_text(encoding="utf-8-sig")
+    assert "[switch]$Restore" in mac_txt, "04-mac-feel.ps1 must expose -Restore to remove its autostart entry"
+    assert "Remove-ItemProperty -Path $runKey -Name 'QuickLook_BetterAIWin'" in mac_txt

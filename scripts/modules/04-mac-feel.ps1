@@ -9,6 +9,7 @@ param(
     [switch]$AutostartQuickLook,
     [string]$ScoopDir = '',
     [string]$StateDir = (Join-Path $env:USERPROFILE '.better-ai-windows'),
+    [switch]$Restore,
     [switch]$DryRun
 )
 
@@ -36,6 +37,18 @@ if ((Test-Path $shimsDir) -and (($env:PATH -split ';') -notcontains $shimsDir)) 
 }
 
 Write-Host "[04-mac-feel] QuickLook=$(-not $SkipQuickLook) | PowerToys=$(-not $SkipPowerToys) | ScoopDir=$ScoopDir" -ForegroundColor Cyan
+if ($Restore) {
+    $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    if ($DryRun) {
+        Write-Host "[DRY-RUN] Would remove HKCU Run value 'QuickLook_BetterAIWin' (installed apps stay intact)." -ForegroundColor Yellow
+        exit 0
+    }
+    if (Test-Path $runKey) {
+        Remove-ItemProperty -Path $runKey -Name 'QuickLook_BetterAIWin' -ErrorAction SilentlyContinue
+    }
+    Write-Host "[OK] Removed QuickLook autostart entry 'QuickLook_BetterAIWin' (apps left installed)." -ForegroundColor Green
+    exit 0
+}
 if ($DryRun) {
     Write-Host "[DRY-RUN] Would install QuickLook (Scoop extras) and Microsoft.PowerToys (winget --scope user)." -ForegroundColor Yellow
     exit 0

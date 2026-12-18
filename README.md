@@ -50,12 +50,12 @@ powershell -ExecutionPolicy Bypass -File .\bootstrap.ps1 -DoctorOnly
 |---|---|---|
 | **环境体检与对比报告** | `scripts/doctor.py` | 只读体检，自动保存 `before.json`/`after.json` 并生成 Markdown《升级前后对比报告》 |
 | **黄金 CLI 套件** | `scripts/modules/01-cli-scoop.ps1` | 零 UAC 安装 Scoop（单 C 盘落 `%USERPROFILE%\scoop`，多盘默认非系统盘）+ 装齐 `rg/fd/jq/fzf/bat/7z` |
-| **毫秒级全盘秒搜** | `scripts/modules/02-search-everything.ps1` | 安装 `Everything` + `es`；有管理员权限注册真 NTFS 服务，无权限自动降级零 UAC 文件夹索引 |
+| **毫秒级全盘秒搜** | `scripts/modules/02-search-everything.ps1` | 安装 `Everything` + `es`；有管理员权限注册真 NTFS 服务，无权限自动降级零 UAC 文件夹索引；`-Restore` 可撤自启动项 |
 | **系统底层解锁** | `scripts/modules/03-os-unlock.ps1` | 备份并注入 PS 5.1/7 双 UTF-8 Profile（支持 `-Rollback`），聚合生成管理员解锁脚本（含 `-WhatIf`/`-Restore`） |
-| **类 MacBook 效率件** | `scripts/modules/04-mac-feel.ps1` | 可选安装 QuickLook（空格预览）+ Microsoft PowerToys（`winget --scope user` 零 UAC） |
+| **类 MacBook 效率件** | `scripts/modules/04-mac-feel.ps1` | 可选安装 QuickLook（空格预览）+ Microsoft PowerToys（`winget --scope user` 零 UAC）；`-Restore` 可撤自启动项 |
 | **通用块状资产树** | `scripts/modules/05-zone-tree.py` | 默认 `register-only` 零搬迁生成 `ROOT_MAP.md` 与 `asset-tree.json`；可选 `scaffold` 建 7 大标准区块与 `zone` CLI |
 | **零副作用隐私收紧** | `scripts/modules/06-privacy-safe.ps1` | 可选关闭广告 ID/系统推荐/输入采集（带快照与 `-Restore`）；**硬红线：绝不碰防火墙/网卡/代理/RDP/显卡驱动** |
-| **多 Agent 自动同步** | `scripts/modules/07-agent-sync.py` | 成对标记块 `<!-- BEGIN:better-ai-windows -->` 安全同步 `CLAUDE.md`/`GEMINI.md`/`AGENTS.md`/Cursor，支持 `rollback` |
+| **多 Agent 自动同步** | `scripts/modules/07-agent-sync.py` | 成对标记块 `<!-- BEGIN:better-ai-windows -->` 安全同步 `CLAUDE.md`/`GEMINI.md`/`AGENTS.md`/`~/.dsh/AGENTS.md`（DeepSeek Harness）/Cursor，支持 `rollback` |
 | **开源防泄密门禁** | `scripts/privacy-gate.py` | 扫描密钥、真实用户路径、局域网 IP、个人邮箱、Git 提交邮箱与本地黑名单，守住开源隐私底线 |
 
 ---
@@ -64,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File .\bootstrap.ps1 -DoctorOnly
 
 - **绝不删系统文件、绝不装改 DLL 的主题包**：不碰 `SysWOW64`/`WinSxS`，不破坏 Windows 无障碍树（UIA）。
 - **绝不越权绕过 UAC**：需要管理员权限的项统一汇总在 `%USERPROFILE%\.better-ai-windows\run-admin-unlock.ps1`，公开透明、支持 `-WhatIf` 预览。
-- **配置改动 100% 可回滚**：所有 Agent 规则、PowerShell Profile 与 HKCU 隐私修改均在 `%USERPROFILE%\.better-ai-windows\backups\` 自动留存原件。
+- **配置改动 100% 可回滚**：所有 Agent 规则、PowerShell Profile 与 HKCU 隐私修改均在 `%USERPROFILE%\.better-ai-windows\backups\` 自动留存原件；Everything / QuickLook 写入的 HKCU Run 自启动项可用 `02-search-everything.ps1 -Restore` / `04-mac-feel.ps1 -Restore` 一键移除（软件本体保留，如需卸载走 `scoop uninstall` / winget）。
 - **双兼容原版 Win10/11**：全部 `.ps1` 脚本采用 UTF-8 BOM 并严格兼容 Windows PowerShell 5.1 与 PowerShell 7。
 
 ---
@@ -76,9 +76,12 @@ pytest tests -v
 python scripts/privacy-gate.py --repo .
 ```
 
+仓库已启用 GitHub Actions（`.github/workflows/ci.yml`）：每次 push / PR 在 Windows 上自动跑全量 `pytest`、隐私门禁 `privacy-gate.py` 和只读的 `bootstrap.ps1 -DoctorOnly` 冒烟。
+
 ## 代码贡献者（Contributors）
 
 - **Hanqing (汉卿)**
 - **Gemini**
+- **DeepSeek (肥鱼)**
 
 License: [MIT](LICENSE)

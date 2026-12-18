@@ -12,6 +12,7 @@ param(
     [string]$ScoopDir = '',
     [string]$StateDir = (Join-Path $env:USERPROFILE '.better-ai-windows'),
     [switch]$Autostart,
+    [switch]$Restore,
     [switch]$DryRun
 )
 
@@ -43,6 +44,18 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 )
 
 Write-Host "[02-search-everything] ScoopDir=$ScoopDir | Elevated=$isAdmin" -ForegroundColor Cyan
+if ($Restore) {
+    $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    if ($DryRun) {
+        Write-Host "[DRY-RUN] Would remove HKCU Run value 'Everything_BetterAIWin' (installed Everything stays intact)." -ForegroundColor Yellow
+        exit 0
+    }
+    if (Test-Path $runKey) {
+        Remove-ItemProperty -Path $runKey -Name 'Everything_BetterAIWin' -ErrorAction SilentlyContinue
+    }
+    Write-Host "[OK] Removed Everything autostart entry 'Everything_BetterAIWin' (app itself left installed)." -ForegroundColor Green
+    exit 0
+}
 if ($DryRun) {
     Write-Host "[DRY-RUN] Would install extras/everything & main/everything-cli, configure indexing, and launch Everything." -ForegroundColor Yellow
     exit 0
@@ -76,7 +89,7 @@ if ($isAdmin) {
         & $evExe -install-service
         Start-Sleep -Seconds 2
     }
-    Start-Service -Name 'Everything' -ErrorAction SilentlyContinue
+    # Write INI BEFORE starting the service: a running Everything process could overwrite it with stale config on exit
     $iniText = @(
         '[Everything]',
         'run_as_admin=0',
@@ -86,6 +99,7 @@ if ($isAdmin) {
         'auto_include_fixed_refs_volumes=1'
     ) -join "`r`n"
     [System.IO.File]::WriteAllText($evIni, ($iniText + "`r`n"), $utf8NoBom)
+    Start-Service -Name 'Everything' -ErrorAction SilentlyContinue
     Write-Host "[OK] Registered Everything NTFS service (full USN real-time index)." -ForegroundColor Green
 } else {
     $folders = @($env:USERPROFILE)

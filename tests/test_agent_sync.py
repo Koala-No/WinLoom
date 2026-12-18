@@ -79,3 +79,14 @@ def test_sync_agents_and_rollback_restores_existing_and_removes_created(tmp_path
     assert rb["restored_count"] >= 2
     assert claude_md.read_bytes() == original_claude.encode("utf-8")
     assert not gemini_md.exists()
+
+
+def test_detect_agent_targets_includes_dsh_agents_md(tmp_path):
+    mod = load_sync()
+    home = tmp_path / "home"
+    (home / ".dsh").mkdir(parents=True)
+    targets = mod.detect_agent_targets(home)
+    dsh = [t for t in targets if t["name"] == "dsh"]
+    assert len(dsh) == 1, "DSH (~/.dsh) must be auto-detected as a sync target"
+    dsh_path = Path(dsh[0]["path"])
+    assert dsh_path.name == "AGENTS.md" and dsh_path.parent.name == ".dsh"
