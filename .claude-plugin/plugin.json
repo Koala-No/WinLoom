@@ -1,0 +1,12 @@
+{
+  "name": "better-ai-windows",
+  "version": "1.0.0",
+  "description": "Turn any Windows 10/11 PC into a MacBook-grade, Agent-native workstation in one conversation (Claude Code, Antigravity, Codex, Cursor, Windsurf, Cline, DSH).",
+  "author": {
+    "name": "Hanqing & Gemini"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/ziqingziqing/better-ai-windows",
+  "repository": "https://github.com/ziqingziqing/better-ai-windows",
+  "skills": "./skills/"
+}

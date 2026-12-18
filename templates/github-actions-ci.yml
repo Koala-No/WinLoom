@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-privacy-gate:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pytest
+        run: python -m pip install pytest
+
+      - name: Run full test suite
+        shell: pwsh
+        run: pytest tests -v
+
+      - name: Run anti-leak privacy gate
+        shell: pwsh
+        run: python scripts/privacy-gate.py --repo .
+
+      - name: Smoke-test bootstrap doctor
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File .\bootstrap.ps1 -DoctorOnly

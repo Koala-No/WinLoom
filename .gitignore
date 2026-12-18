@@ -1,0 +1,17 @@
+# Local-only private denylist (NEVER commit to git)
+.privacy-local-denylist
+*.local-denylist
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Runtime & scratch
+.better-ai-windows/
+.superpowers/
+.tmp/
+*.log
+*.bak
