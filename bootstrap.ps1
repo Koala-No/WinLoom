@@ -36,10 +36,17 @@ if (-not $baw) {
     if ($cargo) {
         Write-Host '[Step 0] baw.exe not found - building with cargo (cargo build --release)...' -ForegroundColor Yellow
         Push-Location $repoRoot
+        $prevEap = $ErrorActionPreference
+        $cargoCode = 1
         try {
-            & cargo build --release
-            if ($LASTEXITCODE -ne 0) { Write-Error 'cargo build --release failed.' }
-        } finally { Pop-Location }
+            $ErrorActionPreference = 'Continue'
+            & cargo build --release 2>&1 | ForEach-Object { Write-Host $_ }
+            $cargoCode = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEap
+            Pop-Location
+        }
+        if ($cargoCode -ne 0) { Write-Error 'cargo build --release failed.' }
         $baw = Find-Baw
     }
 }

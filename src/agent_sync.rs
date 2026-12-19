@@ -147,9 +147,21 @@ pub fn sync_agents(targets: &[Target], snippet: &str, backup_root: &Path, dry_ru
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S%.6f").to_string();
     let bdir = backup_root.join(&stamp);
     let mut entries: Vec<Value> = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
     for (idx, t) in targets.iter().enumerate() {
         let existed = t.path.is_file();
-        let old = if existed { fs::read_to_string(&t.path).unwrap_or_default() } else { String::new() };
+        let old = if existed {
+            match fs::read(&t.path).ok().and_then(|b| String::from_utf8(b).ok()) {
+                Some(s) => s,
+                None => {
+                    // Non-UTF-8 rule file (e.g. GBK/ANSI): never treat as empty and overwrite it.
+                    skipped.push(t.path.to_string_lossy().to_string());
+                    continue;
+                }
+            }
+        } else {
+            String::new()
+        };
         let new = merge_managed_block(&old, snippet);
         let mut backup_rel = String::new();
         if !dry_run {
@@ -177,6 +189,8 @@ pub fn sync_agents(targets: &[Target], snippet: &str, backup_root: &Path, dry_ru
         "backup_id": if !dry_run && !entries.is_empty() { stamp } else { String::new() },
         "updated_count": entries.len(),
         "targets": targets_out,
+        "skipped": skipped,
+        "skipped_count": skipped.len(),
     })
 }
 
@@ -236,7 +250,10 @@ pub fn rollback_sync(backup_root: &Path, backup_id: &str, hard_restore: bool) ->
             if !tpath.is_file() {
                 continue;
             }
-            let current = fs::read_to_string(tpath).unwrap_or_default();
+            let current = match fs::read(tpath).ok().and_then(|b| String::from_utf8(b).ok()) {
+                Some(s) => s,
+                None => continue, // non-UTF-8: leave untouched
+            };
             let (stripped, found) = strip_managed_block(&current);
             if !found {
                 continue;
@@ -447,4 +464,23 @@ mod tests {
         assert!(!filtered.iter().any(|t| t.name == "dsh"));
         let _ = fs::remove_dir_all(&base);
     }
+    #[test]
+    fn non_utf8_rule_file_is_skipped_not_overwritten() {
+        // T-010 review: a GBK/ANSI rule file must never be treated as empty and overwritten.
+        let base = tmp_base("nonutf8");
+        let gbk = base.join("GBK.md");
+        let gbk_bytes: Vec<u8> = vec![0xB0, 0xA1, 0x0A];
+        fs::write(&gbk, &gbk_bytes).unwrap();
+        let ok = base.join("ok.md");
+        let targets = vec![Target { name: "gbk".into(), path: gbk.clone() }, Target { name: "ok".into(), path: ok.clone() }];
+        let broot = base.join("backups");
+        let res = sync_agents(&targets, "managed snippet", &broot, false);
+        assert_eq!(res["updated_count"], json!(1), "{res}");
+        assert_eq!(res["skipped_count"], json!(1), "{res}");
+        assert_eq!(fs::read(&gbk).unwrap(), gbk_bytes, "non-UTF-8 rule file must stay byte-identical");
+        let ok_text = fs::read_to_string(&ok).unwrap();
+        assert!(ok_text.contains(BEGIN_MARKER));
+        let _ = fs::remove_dir_all(&base);
+    }
+
 }

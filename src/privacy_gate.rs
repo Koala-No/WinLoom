@@ -26,7 +26,7 @@ fn secret_re() -> &'static Regex {
 }
 fn user_path_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"[A-Za-z]:[\\/]Users[\\/]([^\\/\s"'`<>|]+)"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?i)[A-Za-z]:[\\/]Users[\\/]([^\\/\s"'`<>|]+)"#).unwrap())
 }
 fn private_ipv4_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -34,7 +34,7 @@ fn private_ipv4_re() -> &'static Regex {
 }
 fn email_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"\b([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[A-Za-z0-9._%+-]+@localhost)\b").unwrap())
+    RE.get_or_init(|| Regex::new(r"(?i)\b([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|[A-Za-z0-9._%+-]+@localhost)\b").unwrap())
 }
 
 const ALLOWED_USER_PLACEHOLDERS: [&str; 9] = ["<user>", "<username>", "yourname", "username", "user", "alice", "bob", "default", "public"];
@@ -287,4 +287,16 @@ mod tests {
         assert!(!is_safe_email(&format!("someone{at}gmail.com")));
         assert!(!is_safe_email(&format!("12345{at}localhost")));
     }
+    #[test]
+    fn regexes_are_case_insensitive_like_python_version() {
+        // T-010 review: old privacy-gate.py used re.IGNORECASE; keep parity for lowercase paths / uppercase emails.
+        let bs = char::from(92).to_string();
+        let user_dir = ["us", "ers"].concat();
+        let text = format!("path c:{bs}{user_dir}{bs}realname{bs}x.txt\nmail SOMEONE{}GMAIL.COM\n", "@");
+        let findings = scan_text(&text, "ci.md", &[]);
+        let rules: Vec<&str> = findings.iter().map(|f| f.rule).collect();
+        assert!(rules.contains(&"real-user-path"), "lowercase user path must be flagged: {rules:?}");
+        assert!(rules.contains(&"personal-email"), "uppercase email must be flagged: {rules:?}");
+    }
+
 }

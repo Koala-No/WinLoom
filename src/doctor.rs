@@ -145,9 +145,14 @@ pub fn probe_everything_ipc(timeout_ms: u64) -> Value {
         }
     }
     let out = child.wait_with_output().ok();
-    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-    if let Ok(n) = text.parse::<u64>() {
-        return json!({"installed": true, "ipc_ready": true, "indexed_count": n, "status": "ready", "hint": ""});
+    let (status_ok, text) = match out {
+        Some(o) => (o.status.success(), String::from_utf8_lossy(&o.stdout).trim().to_string()),
+        None => (false, String::new()),
+    };
+    if status_ok {
+        if let Ok(n) = text.parse::<u64>() {
+            return json!({"installed": true, "ipc_ready": true, "indexed_count": n, "status": "ready", "hint": ""});
+        }
     }
     json!({"installed": true, "ipc_ready": false, "indexed_count": Value::Null, "status": "ipc_not_ready",
         "hint": "Everything IPC not ready (start Everything tray client or configure -instance for Everything 1.5)."})
