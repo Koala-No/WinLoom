@@ -190,30 +190,80 @@ if (`$Restore) {
     exit 0
 }
 
-# Capture baseline snapshot once before mutating
-if (-not (Test-Path `$snapFile)) {
-    `$snapDir = Split-Path -Parent `$snapFile
-    if (-not (Test-Path `$snapDir)) { New-Item -ItemType Directory -Path `$snapDir -Force | Out-Null }
-    `$regSnap = @()
-    foreach (`$r in `$regTargets) {
+# Incrementally merge baseline snapshot per item (never overwrites earliest baseline, always records newly added phased items)
+`$snapDir = Split-Path -Parent `$snapFile
+if (-not (Test-Path `$snapDir)) { New-Item -ItemType Directory -Path `$snapDir -Force | Out-Null }
+`$regSnap = New-Object System.Collections.Generic.List[object]
+`$svcSnap = New-Object System.Collections.Generic.List[object]
+`$taskSnap = New-Object System.Collections.Generic.List[object]
+`$seenReg = @{}
+`$seenSvc = @{}
+`$seenTask = @{}
+`$snapDirty = -not (Test-Path `$snapFile)
+
+if (Test-Path `$snapFile) {
+    try {
+        `$existingSnap = [System.IO.File]::ReadAllText(`$snapFile, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
+        foreach (`$item in @(`$existingSnap.registry)) {
+            if (`$null -ne `$item -and `$item.path -and `$item.name) {
+                `$k = ("`$(`$item.path)|`$(`$item.name)").ToLowerInvariant()
+                if (-not `$seenReg.ContainsKey(`$k)) { `$seenReg[`$k] = `$true; `$regSnap.Add(`$item) }
+            }
+        }
+        foreach (`$item in @(`$existingSnap.services)) {
+            if (`$null -ne `$item -and `$item.name) {
+                `$k = ([string]`$item.name).ToLowerInvariant()
+                if (-not `$seenSvc.ContainsKey(`$k)) { `$seenSvc[`$k] = `$true; `$svcSnap.Add(`$item) }
+            }
+        }
+        foreach (`$item in @(`$existingSnap.tasks)) {
+            if (`$null -ne `$item -and `$item.path -and `$item.name) {
+                `$k = ("`$(`$item.path)|`$(`$item.name)").ToLowerInvariant()
+                if (-not `$seenTask.ContainsKey(`$k)) { `$seenTask[`$k] = `$true; `$taskSnap.Add(`$item) }
+            }
+        }
+    } catch {
+        Write-Warning "Failed to parse existing snapshot `$snapFile; preserving by creating fresh entries."
+        `$snapDirty = `$true
+    }
+}
+
+foreach (`$r in `$regTargets) {
+    `$k = ("`$(`$r.Path)|`$(`$r.Name)").ToLowerInvariant()
+    if (-not `$seenReg.ContainsKey(`$k)) {
         `$p = Get-ItemProperty -Path `$r.Path -Name `$r.Name -ErrorAction SilentlyContinue
         `$ex = (`$null -ne `$p)
         `$ov = if (`$ex) { `$p.(`$r.Name) } else { `$null }
-        `$regSnap += @{ path = `$r.Path; name = `$r.Name; existed = `$ex; old_value = `$ov }
+        `$regSnap.Add(@{ path = `$r.Path; name = `$r.Name; existed = `$ex; old_value = `$ov })
+        `$seenReg[`$k] = `$true
+        `$snapDirty = `$true
     }
-    `$svcSnap = @()
-    foreach (`$sn in `$svcTargets) {
+}
+foreach (`$sn in `$svcTargets) {
+    `$k = ([string]`$sn).ToLowerInvariant()
+    if (-not `$seenSvc.ContainsKey(`$k)) {
         `$sv = Get-Service -Name `$sn -ErrorAction SilentlyContinue
-        if (`$sv) { `$svcSnap += @{ name = `$sn; start_type = [string]`$sv.StartType } }
+        if (`$sv) {
+            `$svcSnap.Add(@{ name = `$sn; start_type = [string]`$sv.StartType })
+            `$seenSvc[`$k] = `$true
+            `$snapDirty = `$true
+        }
     }
-    `$taskSnap = @()
-    foreach (`$tk in `$taskTargets) {
+}
+foreach (`$tk in `$taskTargets) {
+    `$k = ("`$(`$tk.Path)|`$(`$tk.Name)").ToLowerInvariant()
+    if (-not `$seenTask.ContainsKey(`$k)) {
         `$gt = Get-ScheduledTask -TaskPath `$tk.Path -TaskName `$tk.Name -ErrorAction SilentlyContinue
-        if (`$gt) { `$taskSnap += @{ path = `$tk.Path; name = `$tk.Name; state = [string]`$gt.State } }
+        if (`$gt) {
+            `$taskSnap.Add(@{ path = `$tk.Path; name = `$tk.Name; state = [string]`$gt.State })
+            `$seenTask[`$k] = `$true
+            `$snapDirty = `$true
+        }
     }
-    if (`$PSCmdlet.ShouldProcess(`$snapFile, 'Write baseline admin snapshot')) {
-        [System.IO.File]::WriteAllText(`$snapFile, ((@{ registry = `$regSnap; services = `$svcSnap; tasks = `$taskSnap } | ConvertTo-Json -Depth 5) + "`n"), `$utf8NoBom)
-    }
+}
+if (`$snapDirty -and `$PSCmdlet.ShouldProcess(`$snapFile, 'Merge baseline admin snapshot')) {
+    `$payload = @{ registry = @(`$regSnap); services = @(`$svcSnap); tasks = @(`$taskSnap) } | ConvertTo-Json -Depth 5
+    [System.IO.File]::WriteAllText(`$snapFile, (`$payload + "`n"), `$utf8NoBom)
 }
 
 foreach (`$r in `$regTargets) {
@@ -239,6 +289,46 @@ foreach (`$tk in `$taskTargets) {
     }
 }
 
+function Update-EverythingIni([string]`$IniPath, [System.Collections.IDictionary]`$Updates) {
+    `$lines = New-Object System.Collections.Generic.List[string]
+    if (Test-Path `$IniPath) {
+        `$raw = [System.IO.File]::ReadAllText(`$IniPath, [System.Text.Encoding]::UTF8)
+        foreach (`$ln in (`$raw -split "\r?\n")) { `$lines.Add(`$ln) }
+        while (`$lines.Count -gt 0 -and `$lines[`$lines.Count - 1] -eq '') {
+            `$lines.RemoveAt(`$lines.Count - 1)
+        }
+    }
+    `$secStart = -1
+    for (`$i = 0; `$i -lt `$lines.Count; `$i++) {
+        if (`$lines[`$i].Trim() -ieq '[Everything]') { `$secStart = `$i; break }
+    }
+    if (`$secStart -lt 0) {
+        `$lines.Insert(0, '[Everything]')
+        `$secStart = 0
+    }
+    `$secEnd = `$lines.Count
+    for (`$i = `$secStart + 1; `$i -lt `$lines.Count; `$i++) {
+        if (`$lines[`$i].Trim() -match '^\[.+\]`$') { `$secEnd = `$i; break }
+    }
+    foreach (`$key in `$Updates.Keys) {
+        `$val = [string]`$Updates[`$key]
+        `$prefix = "`$key="
+        `$replaced = `$false
+        for (`$i = `$secStart + 1; `$i -lt `$secEnd; `$i++) {
+            if (`$lines[`$i].StartsWith(`$prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                `$lines[`$i] = "`$key=`$val"
+                `$replaced = `$true
+                break
+            }
+        }
+        if (-not `$replaced) {
+            `$lines.Insert(`$secEnd, "`$key=`$val")
+            `$secEnd += 1
+        }
+    }
+    [System.IO.File]::WriteAllText(`$IniPath, ((`$lines -join "`r`n") + "`r`n"), `$utf8NoBom)
+}
+
 `$evExe = '$evExePath'
 `$evIni = '$evIniPath'
 if (Test-Path `$evExe) {
@@ -247,21 +337,29 @@ if (Test-Path `$evExe) {
         & `$evExe -install-service
         Start-Sleep -Seconds 2
     }
-    if (`$PSCmdlet.ShouldProcess('Everything', 'Start-Service & switch INI to NTFS mode')) {
-        Start-Service -Name 'Everything' -ErrorAction SilentlyContinue
+    if (`$PSCmdlet.ShouldProcess('Everything', 'Upsert INI to NTFS mode & Start-Service')) {
         if (Get-Process -Name 'Everything' -ErrorAction SilentlyContinue) {
             & `$evExe -exit
             Start-Sleep -Seconds 2
         }
-        `$ntfsIni = @(
-            '[Everything]',
-            'run_as_admin=0',
-            'allow_admin_options=0',
-            'auto_include_fixed_volumes=1',
-            'auto_include_removable_volumes=0',
-            'auto_include_fixed_refs_volumes=1'
-        ) -join "`r`n"
-        [System.IO.File]::WriteAllText(`$evIni, (`$ntfsIni + "`r`n"), `$utf8NoBom)
+        if (`$svc -and `$svc.Status -eq 'Running') {
+            Stop-Service -Name 'Everything' -Force -ErrorAction SilentlyContinue
+        }
+        if (Test-Path `$evIni) {
+            `$evBakDir = Join-Path (Split-Path -Parent `$snapFile) 'everything'
+            New-Item -ItemType Directory -Path `$evBakDir -Force | Out-Null
+            Copy-Item -Path `$evIni -Destination (Join-Path `$evBakDir ("Everything-admin-" + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.ini.bak')) -Force
+        }
+        # Upsert NTFS keys BEFORE starting service so user preferences stay intact
+        `$ntfsKeys = [ordered]@{
+            'run_as_admin'                   = '0'
+            'allow_admin_options'            = '0'
+            'auto_include_fixed_volumes'     = '1'
+            'auto_include_removable_volumes' = '0'
+            'auto_include_fixed_refs_volumes' = '1'
+        }
+        Update-EverythingIni -IniPath `$evIni -Updates `$ntfsKeys
+        Start-Service -Name 'Everything' -ErrorAction SilentlyContinue
         Start-Process -FilePath `$evExe -ArgumentList '-startup' -WindowStyle Hidden
         Write-Host "[OK] Everything NTFS real-time service and volume indexing ready." -ForegroundColor Green
     }

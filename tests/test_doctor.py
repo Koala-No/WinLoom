@@ -103,3 +103,49 @@ def test_doctor_cli_saves_before_after_and_generates_report(tmp_path):
     assert (state_dir / "snapshots" / "after.json").exists()
     assert report_path.exists()
     assert "Better AI Windows" in report_path.read_text(encoding="utf-8")
+
+
+def test_probe_everything_ipc_distinguishes_ready_vs_ipc_not_ready(monkeypatch):
+    doc = load_doctor()
+
+    # Case 1: es installed and IPC returns result count
+    monkeypatch.setattr(doc.shutil, "which", lambda name: r"C:\scoop\shims\es.exe" if name == "es" else None)
+
+    class OkProc:
+        returncode = 0
+        stdout = "123456\n"
+        stderr = ""
+
+    monkeypatch.setattr(doc.subprocess, "run", lambda *a, **kw: OkProc())
+    res_ok = doc.probe_everything_ipc()
+    assert res_ok["installed"] is True
+    assert res_ok["ipc_ready"] is True
+    assert res_ok["indexed_count"] == 123456
+    assert res_ok["status"] == "ready"
+
+    # Case 2: es installed, but Everything IPC window is unavailable (Error 8)
+    class ErrProc:
+        returncode = 8
+        stdout = ""
+        stderr = "Error 8: Everything IPC window not found.\n"
+
+    monkeypatch.setattr(doc.subprocess, "run", lambda *a, **kw: ErrProc())
+    res_err = doc.probe_everything_ipc()
+    assert res_err["installed"] is True
+    assert res_err["ipc_ready"] is False
+    assert res_err["status"] == "ipc_not_ready"
+
+    # Comparison markdown must NOT report false-positive ON when IPC is not ready
+    snap_ipc_down = {
+        "timestamp": "2026-01-01T00:00:00",
+        "os": {"system": "Windows", "release": "11", "version": "10.0"},
+        "drives": [{"letter": "C", "free_gb": 50.0, "total_gb": 100.0}],
+        "os_flags": {"dev_mode": True, "long_paths": True, "python_utf8": True},
+        "cli": {"es": True},
+        "apps": {"everything": True, "quicklook": False, "powertoys": False},
+        "everything_ipc": res_err,
+        "agents": {},
+        "zones": {"configured": False, "root_map": ""},
+    }
+    md = doc.render_comparison_markdown(snap_ipc_down, snap_ipc_down)
+    assert "IPC not ready" in md

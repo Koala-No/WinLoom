@@ -49,7 +49,9 @@ def test_all_powershell_scripts_exist_have_utf8_bom_and_parse_cleanly():
     assert "WriteAllText" in ev_txt, "02-search-everything.ps1 must write BOM-less Everything.ini"
     assert "-replace '\\\\', '\\\\'" not in ev_txt, "02-search-everything.ps1 must not corrupt backslashes"
     os_txt = (REPO_ROOT / "scripts/modules/03-os-unlock.ps1").read_text(encoding="utf-8-sig")
-    assert "auto_include_fixed_volumes=1" in os_txt, "run-admin-unlock.ps1 must upgrade Everything.ini to NTFS mode"
+    assert "'auto_include_fixed_volumes'" in os_txt and "Update-EverythingIni" in os_txt, (
+        "run-admin-unlock.ps1 must upsert Everything.ini to NTFS mode"
+    )
     assert "admin-snapshot.json" in os_txt, "run-admin-unlock.ps1 must snapshot prior HKLM/service state before editing"
 
     # Verify 06-privacy-safe snapshots & restores SoftLandingDeferralTask
@@ -117,10 +119,59 @@ def test_autostart_entries_have_restore_switches_and_everything_ini_is_written_b
     assert "Remove-ItemProperty -Path $runKey -Name 'Everything_BetterAIWin'" in ev_txt
     admin_start = ev_txt.index("if ($isAdmin)")
     admin_block = ev_txt[admin_start:ev_txt.index("} else {", admin_start)]
-    assert admin_block.index("WriteAllText($evIni") < admin_block.index("Start-Service -Name 'Everything'"), (
-        "02-search-everything.ps1 must write Everything.ini BEFORE starting the NTFS service"
+    assert admin_block.index("Update-EverythingIni -IniPath $evIni") < admin_block.index("Start-Service -Name 'Everything'"), (
+        "02-search-everything.ps1 must update Everything.ini BEFORE starting the NTFS service"
     )
 
     mac_txt = (REPO_ROOT / "scripts/modules/04-mac-feel.ps1").read_text(encoding="utf-8-sig")
     assert "[switch]$Restore" in mac_txt, "04-mac-feel.ps1 must expose -Restore to remove its autostart entry"
     assert "Remove-ItemProperty -Path $runKey -Name 'QuickLook_BetterAIWin'" in mac_txt
+
+
+def test_everything_module_reuses_existing_install_and_upserts_ini_in_both_02_and_03(tmp_path):
+    ev_txt = (REPO_ROOT / "scripts/modules/02-search-everything.ps1").read_text(encoding="utf-8-sig")
+    assert "Find-ExistingEverything" in ev_txt, "02-search-everything.ps1 must detect existing Everything installs (incl. 1.5)"
+    assert "Update-EverythingIni" in ev_txt, "02-search-everything.ps1 must upsert Everything.ini keys instead of overwriting"
+
+    os_txt = (REPO_ROOT / "scripts/modules/03-os-unlock.ps1").read_text(encoding="utf-8-sig")
+    assert "Update-EverythingIni" in os_txt, "03-os-unlock.ps1 must upsert Everything.ini instead of overwriting"
+    # In 03-os-unlock.ps1 generated admin script, INI update must occur BEFORE Start-Service
+    ev_block_start = os_txt.index("$evExe = '$evExePath'")
+    ev_block = os_txt[ev_block_start:]
+    assert ev_block.index("Update-EverythingIni") < ev_block.index("Start-Service -Name 'Everything'"), (
+        "03-os-unlock.ps1 must update Everything.ini BEFORE starting the Everything service"
+    )
+    # Snapshot logic must incrementally merge new keys/services/tasks rather than skipping when snapFile exists
+    merge_start = os_txt.index("# Incrementally merge baseline snapshot")
+    merge_block = os_txt[merge_start : os_txt.index("foreach (`$r in `$regTargets)", merge_start)]
+    assert "$existingSnap" in merge_block and "$seenReg" in merge_block and "$seenSvc" in merge_block and "$seenTask" in merge_block
+
+    # Runtime PowerShell 5.1 verification of Update-EverythingIni preserving user custom keys without UTF-8 BOM
+    ini_file = tmp_path / "Everything.ini"
+    ini_file.write_text(
+        "[Everything]\r\ndark_mode=1\r\nexclude_folders=\"C:\\Temp\"\r\nauto_include_fixed_volumes=0\r\n",
+        encoding="utf-8",
+    )
+    fn_start = ev_txt.index("function Update-EverythingIni")
+    fn_end = ev_txt.index("$ScoopDir = Resolve-ScoopDir", fn_start)
+    fn_code = ev_txt[fn_start:fn_end]
+    runner = tmp_path / "run_upsert.ps1"
+    runner.write_text(
+        fn_code
+        + f"\nUpdate-EverythingIni -IniPath '{str(ini_file)}' -Updates ([ordered]@{{ 'auto_include_fixed_volumes'='1'; 'run_as_admin'='0' }})\n",
+        encoding="utf-8-sig",
+    )
+    res = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(runner)],
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0, f"Update-EverythingIni failed under PS 5.1: {res.stderr}"
+    raw_out = ini_file.read_bytes()
+    assert not raw_out.startswith(b"\xef\xbb\xbf"), "Everything.ini must be written without UTF-8 BOM"
+    text_out = raw_out.decode("utf-8")
+    assert "dark_mode=1" in text_out, "Existing user setting dark_mode=1 must be preserved"
+    assert 'exclude_folders="C:\\Temp"' in text_out, "Existing user exclude_folders must be preserved"
+    assert "auto_include_fixed_volumes=1" in text_out
+    assert "auto_include_fixed_volumes=0" not in text_out
+    assert "run_as_admin=0" in text_out

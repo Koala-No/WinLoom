@@ -34,11 +34,54 @@ def merge_managed_block(existing: str, block_body: str) -> str:
     return f"{existing}{sep}{managed}{eol}"
 
 
+def strip_managed_block(existing: str) -> tuple[str, bool]:
+    pattern = re.compile(
+        re.escape(BEGIN_MARKER) + r"[\s\S]*?" + re.escape(END_MARKER),
+        re.MULTILINE,
+    )
+    match = pattern.search(existing)
+    if not match:
+        return existing, False
+
+    eol = "\r\n" if ("\r\n" in existing) else "\n"
+    before = existing[: match.start()]
+    after = existing[match.end() :]
+
+    # Remove the single separator newline(s) introduced when appending/inserting the managed block
+    if before.endswith(eol + eol):
+        before = before[: -len(eol)]
+    elif before.endswith(eol) and not after.strip():
+        before = before[: -len(eol)]
+
+    if after.startswith(eol):
+        after = after[len(eol) :]
+
+    if before and after:
+        if not before.endswith(eol):
+            result = before + eol + after
+        else:
+            result = before + after
+    elif before:
+        result = before if before.endswith(eol) else (before + eol)
+    else:
+        result = after.lstrip("\r\n")
+
+    return result, True
+
+
 def detect_agent_targets(
     home_dir: Path,
     workspace_dir: Path | None = None,
     custom_files: list[Path] | None = None,
+    exclude: list[str] | set[str] | None = None,
 ) -> list[dict]:
+    excluded: set[str] = set()
+    for item in exclude or []:
+        for part in str(item).split(","):
+            tok = part.strip().lower()
+            if tok:
+                excluded.add(tok)
+
     targets: list[dict] = []
     candidates = [
         ("claude", home_dir / ".claude", home_dir / ".claude" / "CLAUDE.md"),
@@ -47,10 +90,12 @@ def detect_agent_targets(
         ("dsh", home_dir / ".dsh", home_dir / ".dsh" / "AGENTS.md"),
     ]
     for name, marker_dir, rule_file in candidates:
+        if name.lower() in excluded:
+            continue
         if marker_dir.exists() or rule_file.exists():
             targets.append({"name": name, "path": str(rule_file)})
 
-    if workspace_dir and (workspace_dir / ".cursor").exists():
+    if "cursor" not in excluded and workspace_dir and (workspace_dir / ".cursor").exists():
         targets.append(
             {
                 "name": "cursor",
@@ -59,7 +104,9 @@ def detect_agent_targets(
         )
 
     for idx, cpath in enumerate(custom_files or [], start=1):
-        targets.append({"name": f"custom-{idx}", "path": str(Path(cpath).resolve())})
+        cname = f"custom-{idx}"
+        if cname not in excluded:
+            targets.append({"name": cname, "path": str(Path(cpath).resolve())})
 
     return targets
 
@@ -134,7 +181,11 @@ def sync_agents(
     }
 
 
-def rollback_sync(backup_root: Path, backup_id: str = "latest") -> dict:
+def rollback_sync(
+    backup_root: Path,
+    backup_id: str = "latest",
+    hard_restore: bool = False,
+) -> dict:
     backup_root = Path(backup_root).resolve()
     if not backup_root.is_dir():
         return {"restored_count": 0, "error": f"Backup root not found: {backup_root}"}
@@ -162,18 +213,33 @@ def rollback_sync(backup_root: Path, backup_id: str = "latest") -> dict:
     restored = 0
     for entry in data.get("entries", []):
         tpath = Path(entry["target"])
-        if entry.get("existed"):
-            bak = bdir / entry["backup_file"]
-            if bak.is_file():
-                tpath.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(bak, tpath)
-                restored += 1
-        else:
-            if tpath.is_file():
-                tpath.unlink()
-                restored += 1
+        if hard_restore:
+            if entry.get("existed"):
+                bak = bdir / entry["backup_file"]
+                if bak.is_file():
+                    tpath.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(bak, tpath)
+                    restored += 1
+            else:
+                if tpath.is_file():
+                    tpath.unlink()
+                    restored += 1
+            continue
 
-    return {"backup_id": bdir.name, "restored_count": restored}
+        # Default non-destructive rollback: strip only the managed block so any post-sync user edits survive
+        if not tpath.is_file():
+            continue
+        current = _read_exact_utf8(tpath)
+        stripped, found = strip_managed_block(current)
+        if not found:
+            continue
+        if not stripped.strip() and not entry.get("existed"):
+            tpath.unlink()
+        else:
+            _write_exact_utf8(tpath, stripped)
+        restored += 1
+
+    return {"backup_id": bdir.name, "restored_count": restored, "mode": "hard-restore" if hard_restore else "strip-block"}
 
 
 def _load_state_cfg(state_dir: Path) -> dict:
@@ -196,12 +262,18 @@ def main(argv: list[str] | None = None) -> int:
     p_sync.add_argument("--scoop-dir", default="")
     p_sync.add_argument("--workspace", default="")
     p_sync.add_argument("--custom-file", action="append", default=[])
+    p_sync.add_argument("--exclude", action="append", default=[], help="Agent name(s) to skip (e.g. --exclude gemini).")
     p_sync.add_argument("--backup-root", default="")
     p_sync.add_argument("--dry-run", action="store_true")
 
-    p_rb = sub.add_parser("rollback", help="Restore agent rule files from backup.")
+    p_rb = sub.add_parser("rollback", help="Remove managed block (or restore backup with --hard-restore).")
     p_rb.add_argument("--backup-id", default="latest")
     p_rb.add_argument("--backup-root", default="")
+    p_rb.add_argument(
+        "--hard-restore",
+        action="store_true",
+        help="Overwrite target files directly from pre-sync .bak snapshots instead of stripping only the managed block.",
+    )
 
     args = parser.parse_args(argv)
     state_dir = Path(args.state_dir).resolve() if args.state_dir else (Path.home() / ".better-ai-windows")
@@ -211,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
         cfg = _load_state_cfg(state_dir)
         ws = Path(args.workspace).resolve() if args.workspace else None
         customs = [Path(c) for c in args.custom_file]
-        targets = detect_agent_targets(Path.home(), workspace_dir=ws, custom_files=customs)
+        targets = detect_agent_targets(Path.home(), workspace_dir=ws, custom_files=customs, exclude=args.exclude)
         installed_clis = [c for c in CANDIDATE_CLIS if shutil.which(c)]
         ctx = {
             "root_map": args.root_map or cfg.get("root_map", ""),
@@ -223,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "rollback":
-        res = rollback_sync(broot, backup_id=args.backup_id)
+        res = rollback_sync(broot, backup_id=args.backup_id, hard_restore=args.hard_restore)
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0 if not res.get("error") else 1
 

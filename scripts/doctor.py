@@ -10,6 +10,7 @@ import os
 import platform
 import shutil
 import string
+import subprocess
 import sys
 from pathlib import Path
 
@@ -105,6 +106,51 @@ def _detect_installed_apps() -> dict[str, bool]:
     return hits
 
 
+def probe_everything_ipc(timeout: float = 2.0) -> dict:
+    """Actively probe `es -get-result-count` to avoid false-positive ON when Everything IPC is unreachable."""
+    es_path = shutil.which("es")
+    if not es_path:
+        return {
+            "installed": False,
+            "ipc_ready": False,
+            "indexed_count": None,
+            "status": "missing",
+            "hint": "",
+        }
+    try:
+        res = subprocess.run(
+            [es_path, "-get-result-count"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return {
+            "installed": True,
+            "ipc_ready": False,
+            "indexed_count": None,
+            "status": "ipc_not_ready",
+            "hint": "es IPC probe timed out or failed; ensure Everything tray client is running.",
+        }
+
+    out = (res.stdout or "").strip()
+    if res.returncode == 0 and out.isdigit():
+        return {
+            "installed": True,
+            "ipc_ready": True,
+            "indexed_count": int(out),
+            "status": "ready",
+            "hint": "",
+        }
+    return {
+        "installed": True,
+        "ipc_ready": False,
+        "indexed_count": None,
+        "status": "ipc_not_ready",
+        "hint": "Everything IPC not ready (start Everything tray client or configure -instance for Everything 1.5).",
+    }
+
+
 def _detect_agents(home: Path) -> dict[str, bool]:
     return {
         "claude": (home / ".claude").exists(),
@@ -150,6 +196,7 @@ def collect_snapshot(state_dir: Path | None = None) -> dict:
 
     cli_status = {name: bool(shutil.which(name)) for name in GOLDEN_CLIS}
     root_map = str(cfg.get("root_map") or "")
+    ev_ipc = probe_everything_ipc()
 
     return {
         "timestamp": dt.datetime.now().isoformat(timespec="seconds"),
@@ -168,6 +215,7 @@ def collect_snapshot(state_dir: Path | None = None) -> dict:
         },
         "cli": cli_status,
         "apps": _detect_installed_apps(),
+        "everything_ipc": ev_ipc,
         "agents": _detect_agents(home),
         "zones": {
             "configured": bool(root_map and Path(root_map).exists()),
@@ -178,6 +226,19 @@ def collect_snapshot(state_dir: Path | None = None) -> dict:
 
 def _yn(val: bool) -> str:
     return "ON" if val else "OFF"
+
+
+def _fmt_everything_status(snap: dict) -> str:
+    installed = bool(snap.get("apps", {}).get("everything", False))
+    ipc = snap.get("everything_ipc")
+    if not isinstance(ipc, dict):
+        return _yn(installed)
+    if ipc.get("ipc_ready"):
+        cnt = ipc.get("indexed_count")
+        return f"ON (IPC ready, {cnt:,} items)" if isinstance(cnt, int) else "ON (IPC ready)"
+    if installed or ipc.get("installed"):
+        return "INSTALLED (IPC not ready)"
+    return "OFF"
 
 
 def render_comparison_markdown(before: dict, after: dict) -> str:
@@ -207,7 +268,7 @@ def render_comparison_markdown(before: dict, after: dict) -> str:
         f"| Win32 Long Paths (长路径) | {_yn(b_flags.get('long_paths', False))} | {_yn(a_flags.get('long_paths', False))} |",
         f"| Python UTF-8 (`PYTHONUTF8=1`) | {_yn(b_flags.get('python_utf8', False))} | {_yn(a_flags.get('python_utf8', False))} |",
         f"| Golden CLI Ready | {len(b_cli_ok)}/{len(b_cli)} | {len(a_cli_ok)}/{len(a_cli)} (Added: {', '.join(newly_added) or 'None'}) |",
-        f"| Everything + `es` Search | {_yn(b_apps.get('everything', False))} | {_yn(a_apps.get('everything', False))} |",
+        f"| Everything + `es` Search | {_fmt_everything_status(before)} | {_fmt_everything_status(after)} |",
         f"| QuickLook Space Preview | {_yn(b_apps.get('quicklook', False))} | {_yn(a_apps.get('quicklook', False))} |",
         f"| Microsoft PowerToys | {_yn(b_apps.get('powertoys', False))} | {_yn(a_apps.get('powertoys', False))} |",
         f"| Block-Zone Asset Map (`zone`) | {_yn(before.get('zones', {}).get('configured', False))} | {_yn(after.get('zones', {}).get('configured', False))} |",
@@ -263,6 +324,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"OS Flags   : DevMode={_yn(flags['dev_mode'])} | LongPaths={_yn(flags['long_paths'])} | PYTHONUTF8={_yn(flags['python_utf8'])}")
         print(f"Golden CLI : {cli_ok}/{len(snap['cli'])} ready")
         print(f"Apps       : " + " | ".join(f"{k}={_yn(v)}" for k, v in snap["apps"].items()))
+        ev_ipc = snap.get("everything_ipc") or {}
+        if ev_ipc.get("status") == "ipc_not_ready":
+            print(f"Everything : IPC NOT READY — {ev_ipc.get('hint')}")
+        elif ev_ipc.get("status") == "ready":
+            print(f"Everything : IPC ready ({ev_ipc.get('indexed_count'):,} indexed items)")
         print(f"Agents     : " + (", ".join(k for k, v in snap["agents"].items() if v) or "none"))
 
     return 0

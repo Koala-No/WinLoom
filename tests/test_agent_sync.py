@@ -90,3 +90,61 @@ def test_detect_agent_targets_includes_dsh_agents_md(tmp_path):
     assert len(dsh) == 1, "DSH (~/.dsh) must be auto-detected as a sync target"
     dsh_path = Path(dsh[0]["path"])
     assert dsh_path.name == "AGENTS.md" and dsh_path.parent.name == ".dsh"
+
+
+def test_default_rollback_strips_managed_block_without_erasing_post_sync_user_edits(tmp_path):
+    mod = load_sync()
+    home = tmp_path / "home"
+    backup_root = tmp_path / "backups"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".gemini").mkdir(parents=True)
+
+    claude_md = home / ".claude" / "CLAUDE.md"
+    claude_md.write_text("# Original Rules\nKeep me.\n", encoding="utf-8")
+    gemini_md = home / ".gemini" / "GEMINI.md"  # created fresh during sync
+
+    targets = mod.detect_agent_targets(home)
+    ctx = {"scoop_dir": r"C:\Users\YourName\scoop", "root_map": r"C:\Users\YourName\AI\ROOT_MAP.md", "clis": ["es", "rg"]}
+    mod.sync_agents(targets, ctx, backup_root, dry_run=False)
+
+    # User adds new personal rules AFTER sync in both existing and newly created files
+    claude_md.write_text(
+        claude_md.read_text(encoding="utf-8") + "\n## Added After Sync\nMust survive rollback!\n",
+        encoding="utf-8",
+    )
+    gemini_md.write_text(
+        gemini_md.read_text(encoding="utf-8") + "\n# User Later Notes\nDo not delete file.\n",
+        encoding="utf-8",
+    )
+
+    rb = mod.rollback_sync(backup_root, "latest")
+    assert rb["restored_count"] >= 2
+
+    claude_after = claude_md.read_text(encoding="utf-8")
+    assert mod.BEGIN_MARKER not in claude_after and mod.END_MARKER not in claude_after
+    assert "# Original Rules" in claude_after
+    assert "Must survive rollback!" in claude_after
+
+    # Newly created file had user content added later -> must NOT be deleted on default rollback
+    assert gemini_md.exists()
+    gemini_after = gemini_md.read_text(encoding="utf-8")
+    assert mod.BEGIN_MARKER not in gemini_after
+    assert "Do not delete file." in gemini_after
+
+    # --hard-restore restores exact pre-sync backup snapshot
+    rb_hard = mod.rollback_sync(backup_root, "latest", hard_restore=True)
+    assert rb_hard["restored_count"] >= 2
+    assert claude_md.read_text(encoding="utf-8") == "# Original Rules\nKeep me.\n"
+    assert not gemini_md.exists()
+
+
+def test_detect_agent_targets_supports_exclude_filter(tmp_path):
+    mod = load_sync()
+    home = tmp_path / "home"
+    for d in (".claude", ".gemini", ".codex", ".dsh"):
+        (home / d).mkdir(parents=True)
+
+    targets = mod.detect_agent_targets(home, exclude=["gemini", "DSH"])
+    names = {t["name"] for t in targets}
+    assert "claude" in names and "codex" in names
+    assert "gemini" not in names and "dsh" not in names
