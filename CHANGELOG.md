@@ -10,7 +10,7 @@
   - `baw zone` — universal block-zone asset tree: `init` (`register-only` / `scaffold`), `tree`, `find`, `cards`, `audit`, `--install-shim` (`src/zone.rs`)
   - `baw agent-sync` — idempotent multi-agent rule sync with backups, non-destructive rollback / `--hard-restore` (`src/agent_sync.rs`)
   - `baw privacy-gate` — dual-layer anti-leak gate over tracked files and git metadata (`src/privacy_gate.rs`)
-- 19 Rust unit tests + 5 integration tests (`tests/cli_smoke.rs`: version, real-repo privacy gate, PowerShell BOM integrity, docs/version consistency, doctor JSON shape).
+- 19 Rust unit tests + 9 integration tests (`tests/cli_smoke.rs`: version, real-repo privacy gate, PowerShell BOM integrity, docs/version consistency, doctor JSON shape).
 - GitHub Release asset `baw-x86_64-pc-windows-gnu.zip` (and raw `baw.exe`).
 
 ### Fixed (from T-010 independent review)
