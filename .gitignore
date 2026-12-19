@@ -15,3 +15,7 @@ venv/
 .tmp/
 *.log
 *.bak
+
+# Rust build output
+/target/
+baw.exe

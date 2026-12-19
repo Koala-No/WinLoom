@@ -1,7 +1,7 @@
 {
   "name": "better-ai-windows",
-  "version": "1.0.0",
-  "description": "Turn any Windows 10/11 PC into a MacBook-grade, Agent-native workstation in one conversation (Claude Code, Antigravity, Codex, Cursor, Windsurf, Cline, DSH).",
+  "version": "1.1.0",
+  "description": "Turn any Windows 10/11 PC into a MacBook-grade, Agent-native workstation in one conversation (Claude Code, Antigravity, Codex, Cursor, Windsurf, Cline, DSH). Rust core: baw.exe.",
   "author": {
     "name": "Hanqing & Gemini"
   },

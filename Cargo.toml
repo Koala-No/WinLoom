@@ -1,0 +1,20 @@
+[package]
+name = "baw"
+version = "1.1.0"
+edition = "2021"
+description = "Better AI Windows CLI (Rust): doctor / zone / agent-sync / privacy-gate"
+license = "MIT"
+
+[[bin]]
+name = "baw"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+chrono = "0.4"
+regex = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

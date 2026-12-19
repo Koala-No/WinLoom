@@ -1,9 +1,10 @@
 ﻿<#
 .SYNOPSIS
-    Better AI Windows — Optional CLI bootstrapper (PowerShell 5.1 & 7 compatible).
+    Better AI Windows — optional CLI bootstrapper (PowerShell 5.1 & 7 compatible).
 .DESCRIPTION
-    Performs Step 0 real Python 3 verification (filtering out the Microsoft Store stub
-    and empty py launcher), runs doctor.py, and optionally dispatches selected modules.
+    Resolves the Rust `baw.exe` CLI (repo root -> target\release -> PATH; builds it with
+    `cargo build --release` when Rust is installed), runs `baw doctor`, and optionally
+    dispatches selected modules.
 #>
 [CmdletBinding()]
 param(
@@ -15,35 +16,42 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 
-function Find-RealPython {
-    foreach ($cmdName in @('python', 'python3', 'py')) {
-        $cmd = Get-Command $cmdName -ErrorAction SilentlyContinue
-        if ($cmd) {
-            $src = $cmd.Source
-            if ($src -and ($src -notmatch '\\Microsoft\\WindowsApps\\python')) {
-                try {
-                    $ver = & $src -c "import sys; print(sys.version_info.major)" 2>$null
-                    if ($LASTEXITCODE -eq 0 -and ($ver -match '^3')) {
-                        return $src
-                    }
-                } catch {}
-            }
-        }
+function Find-Baw {
+    $candidates = @(
+        (Join-Path $repoRoot 'baw.exe'),
+        (Join-Path $repoRoot 'target\release\baw.exe'),
+        (Join-Path $repoRoot 'target\debug\baw.exe')
+    )
+    foreach ($c in $candidates) {
+        if (Test-Path -LiteralPath $c) { return $c }
     }
+    $cmd = Get-Command 'baw' -ErrorAction SilentlyContinue
+    if ($cmd -and $cmd.Source) { return $cmd.Source }
     return $null
 }
 
-$py = Find-RealPython
-if (-not $py) {
-    Write-Warning "Real Python 3 not found (Microsoft Store stub ignored)."
-    Write-Host "Install Python 3 cleanly with:" -ForegroundColor Yellow
-    Write-Host "  winget install --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements" -ForegroundColor Cyan
+$baw = Find-Baw
+if (-not $baw) {
+    $cargo = Get-Command 'cargo' -ErrorAction SilentlyContinue
+    if ($cargo) {
+        Write-Host '[Step 0] baw.exe not found - building with cargo (cargo build --release)...' -ForegroundColor Yellow
+        Push-Location $repoRoot
+        try {
+            & cargo build --release
+            if ($LASTEXITCODE -ne 0) { Write-Error 'cargo build --release failed.' }
+        } finally { Pop-Location }
+        $baw = Find-Baw
+    }
+}
+if (-not $baw) {
+    Write-Warning 'baw.exe not found and Rust/cargo is not installed.'
+    Write-Host 'Option A: download baw.exe from https://github.com/ziqingziqing/better-ai-windows/releases and place it next to bootstrap.ps1' -ForegroundColor Yellow
+    Write-Host 'Option B: install Rust:  winget install --id Rustlang.Rustup --scope user --accept-package-agreements --accept-source-agreements' -ForegroundColor Cyan
     exit 1
 }
 
-Write-Host "[Step 0] Real Python detected: $py" -ForegroundColor Green
-$doctorPy = Join-Path $repoRoot 'scripts\doctor.py'
-& $py $doctorPy
+Write-Host "[Step 0] baw CLI: $baw" -ForegroundColor Green
+& $baw doctor
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ($DoctorOnly -or ($Modules.Count -eq 0)) {
@@ -73,13 +81,11 @@ foreach ($m in $flatModules) {
         Write-Host "`n=== Running module: $m ===" -ForegroundColor Cyan
         if ($DryRun) { & $target -DryRun } else { & $target }
     } elseif ($m -eq 'zones') {
-        $target = Join-Path $repoRoot 'scripts\modules\05-zone-tree.py'
         Write-Host "`n=== Running module: zones ===" -ForegroundColor Cyan
-        if ($DryRun) { & $py $target init --mode register-only --dry-run } else { & $py $target init --mode register-only }
+        if ($DryRun) { & $baw zone init --mode register-only --dry-run } else { & $baw zone init --mode register-only }
     } elseif ($m -eq 'agent-sync') {
-        $target = Join-Path $repoRoot 'scripts\modules\07-agent-sync.py'
         Write-Host "`n=== Running module: agent-sync ===" -ForegroundColor Cyan
-        if ($DryRun) { & $py $target sync --dry-run } else { & $py $target sync }
+        if ($DryRun) { & $baw agent-sync sync --dry-run } else { & $baw agent-sync sync }
     } else {
         Write-Warning "Unknown module: $m (valid: cli, search, os-unlock, mac-feel, zones, privacy, agent-sync)"
     }
