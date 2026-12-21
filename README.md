@@ -44,7 +44,7 @@ baw --version
 
 - **Rust 核心 `baw.exe`**：`doctor`（体检 + 前后对比报告）、`zone`（块状资产树）、`agent-sync`（多 Agent 规则同步 / 回滚）、`privacy-gate`（防泄密门禁）四合一，单个 exe，无 Python、无 .NET、无 Electron。
 - **去掉「先装 Python 3.12」门槛**：v1.0 的第一步要装真 Python，现在开箱即用（或一次 `cargo build --release`）。
-- **CI 改为 `cargo test`**：19 个 Rust 单元测试 + 9 个集成冒烟/完整性检查（PowerShell BOM、文档一致性、真实仓库隐私门禁）。
+- **CI 改为 `cargo test`**：19 个 Rust 单元测试 + 10 个集成冒烟/完整性检查（PowerShell BOM、Everything 文件夹路径转义、文档一致性、真实仓库隐私门禁）。
 - **文档与 SKILL 全部换成 `baw <命令>` 写法**；Windows 系统改动模块（01–04、06）保持不变、照旧可逆。
 
 ---

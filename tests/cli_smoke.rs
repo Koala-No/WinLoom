@@ -71,6 +71,35 @@ fn powershell_scripts_parse_cleanly_under_windows_powershell() {
 }
 
 #[test]
+fn everything_folder_list_escapes_windows_paths() {
+    // Load just the serializer. Running the whole module would install and start Everything.
+    let script = r#"
+        $ErrorActionPreference = 'Stop'
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        $file = (Resolve-Path 'scripts/modules/02-search-everything.ps1').Path
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$null)
+        $fn = $ast.Find({ param($n)
+            $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $n.Name -eq 'ConvertTo-EverythingFolderList'
+        }, $false)
+        . ([scriptblock]::Create($fn.Extent.Text))
+        ConvertTo-EverythingFolderList -Folders 'C:\Users\Alice'
+        ConvertTo-EverythingFolderList -Folders @('C:\测试 目录,1', 'D:\', '\\server\share')
+    "#;
+    let out = Command::new("powershell.exe")
+        .current_dir(repo_root())
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(text.lines().collect::<Vec<_>>(), [
+        r#""C:\\Users\\Alice""#,
+        r#""C:\\测试 目录,1","D:\\","\\\\server\\share""#,
+    ]);
+}
+
+#[test]
 fn python_helpers_are_gone_and_docs_agree_on_version() {
     let root = repo_root();
     for rel in ["scripts/doctor.py", "scripts/privacy-gate.py", "scripts/modules/05-zone-tree.py", "scripts/modules/07-agent-sync.py"] {

@@ -44,7 +44,7 @@ baw --version
 
 - **Rust core `baw.exe`**: `doctor` (snapshot + before/after report), `zone` (block-zone asset tree), `agent-sync` (multi-agent rule sync / rollback), `privacy-gate` (anti-leak gate) in a single executable — no Python, no .NET, no Electron.
 - **No more "install Python 3.12 first"**: v1.0 required a real Python before doing anything; v1.1 works out of the box (or one `cargo build --release`).
-- **CI now runs `cargo test`**: 19 Rust unit tests + 9 integration smoke/integrity checks (PowerShell BOM, docs consistency, real-repo privacy gate).
+- **CI now runs `cargo test`**: 19 Rust unit tests + 10 integration smoke/integrity checks (PowerShell BOM, Everything folder path escaping, docs consistency, real-repo privacy gate).
 - **Docs & SKILL switched to `baw <command>`**; the Windows-changing modules (01–04, 06) are unchanged and still reversible.
 
 ---

@@ -79,6 +79,11 @@ function Find-ExistingEverything([string]$ScoopRoot) {
     return @{ found = $false; exe = ''; is_scoop = $false; is_15 = $false }
 }
 
+function ConvertTo-EverythingFolderList([string[]]$Folders) {
+    # Everything treats backslashes as escapes inside quoted list entries, even at a drive root.
+    return ($Folders | ForEach-Object { '"' + $_.Replace('\', '\\') + '"' }) -join ','
+}
+
 function Update-EverythingIni([string]$IniPath, [System.Collections.IDictionary]$Updates) {
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     $lines = New-Object System.Collections.Generic.List[string]
@@ -227,7 +232,6 @@ if ($isAdmin) {
     $extraDrives = Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" -ErrorAction SilentlyContinue |
         Where-Object { $_.DeviceID -ne 'C:' }
     foreach ($d in $extraDrives) { $folders += ($d.DeviceID + '\') }
-    $quoted = ($folders | ForEach-Object { '"' + $_ + '"' }) -join ','
     $ones = (($folders | ForEach-Object { '1' }) -join ',')
     $folderKeys = [ordered]@{
         'run_as_admin'                   = '0'
@@ -235,7 +239,7 @@ if ($isAdmin) {
         'auto_include_fixed_volumes'     = '0'
         'auto_include_removable_volumes' = '0'
         'auto_include_fixed_refs_volumes' = '0'
-        'folders'                        = $quoted
+        'folders'                        = ConvertTo-EverythingFolderList -Folders $folders
         'folder_subfolders'              = $ones
         'folder_monitor_changes'         = $ones
         'folder_update_types'            = $ones
