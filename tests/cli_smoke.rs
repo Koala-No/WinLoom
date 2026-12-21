@@ -18,7 +18,7 @@ fn tmp_dir(name: &str) -> PathBuf {
     d
 }
 
-const PS_FILES: [&str; 7] = [
+const PS_FILES: [&str; 8] = [
     "bootstrap.ps1",
     "templates/pwsh-utf8-profile.ps1",
     "scripts/modules/01-cli-scoop.ps1",
@@ -26,6 +26,7 @@ const PS_FILES: [&str; 7] = [
     "scripts/modules/03-os-unlock.ps1",
     "scripts/modules/04-mac-feel.ps1",
     "scripts/modules/06-privacy-safe.ps1",
+    "scripts/modules/07-developer-tools.ps1",
 ];
 
 #[test]

@@ -4,17 +4,37 @@
 .DESCRIPTION
     Resolves the Rust `baw.exe` CLI (repo root -> target\release -> PATH; builds it with
     `cargo build --release` when Rust is installed), runs `baw doctor`, and optionally
-    dispatches selected modules.
+    dispatches selected modules. Use -Mode Developer for an independent toolchain
+    preview on a new PC, or add -Tools uv,nvm -Install to install selected tools.
 #>
 [CmdletBinding()]
 param(
     [switch]$DoctorOnly,
     [string[]]$Modules = @(),
-    [switch]$DryRun
+    [switch]$DryRun,
+    [ValidateSet('Standard', 'Developer')]
+    [string]$Mode = 'Standard',
+    [string[]]$Tools = @(),
+    [switch]$Install,
+    [switch]$PrintRules,
+    [string]$RootMap = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+# Keep a developer preview independent of Rust, Scoop and the system setup modules.
+if ($Mode -eq 'Developer') {
+    if ($Modules.Count -or $DoctorOnly) {
+        throw 'Run -Modules or -DoctorOnly separately in Standard mode.'
+    }
+    $developer = Join-Path $repoRoot 'scripts\modules\07-developer-tools.ps1'
+    & $developer -Tools $Tools -Install:$Install -DryRun:$DryRun -PrintRules:$PrintRules -RootMap $RootMap
+    return
+}
+if ($Tools.Count -or $Install -or $PrintRules -or $RootMap) {
+    throw 'Use -Mode Developer with -Tools, -Install, -PrintRules or -RootMap.'
+}
 
 function Find-Baw {
     $candidates = @(
@@ -62,6 +82,8 @@ Write-Host "[Step 0] baw CLI: $baw" -ForegroundColor Green
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ($DoctorOnly -or ($Modules.Count -eq 0)) {
+    Write-Host 'Preview Standard setup: .\bootstrap.ps1 -Modules cli,search -DryRun'
+    Write-Host 'Preview Developer tools: .\bootstrap.ps1 -Mode Developer'
     Write-Host "`nTip: Hand this repository's SKILL.md to your Coding Agent (Claude Code / Antigravity / Codex / Cursor / DSH) for interactive setup." -ForegroundColor Cyan
     exit 0
 }

@@ -13,6 +13,39 @@
 
 ---
 
+## 先选适合自己的安装方式
+
+| 模式 | 适合谁 | 从哪里开始 |
+| --- | --- | --- |
+| 通用（Standard，默认） | 想用 Scoop 配齐基础命令、文件搜索和 Windows 设置 | 继续看下面的快速开始，原命令不变 |
+| 开发（Developer） | 新电脑想分语言装工具，或希望保留已有的开发环境 | 在仓库目录运行下面的命令，无需先装 Rust 或 Scoop |
+
+例如，新电脑上只写 Python 和 Node.js，可以先看缺什么，再装需要的工具。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\bootstrap.ps1 -Mode Developer
+powershell -NoProfile -ExecutionPolicy Bypass -File .\bootstrap.ps1 -Mode Developer -Tools uv,nvm -Install
+```
+
+默认检查 `uv,nvm,jvms,msys2,task`，也可选 `git,rg,fd,jq,fzf,bat,7z`。只有同时给出 `-Tools` 和 `-Install` 才会安装。加上 `-DryRun` 仍只预览。
+
+- `[reuse]` 表示找到了现有工具，安装时会跳过。
+- `[missing]` 表示没找到。工具放在自定义目录时，先确认当前终端的 PATH 是否生效。
+- `[review]` 表示可能和现有 Node.js、Java 或编译器冲突。整批安装会先停下，核对后把这些项从列表里去掉再试。
+
+<details>
+<summary>安装位置、版本选择和已有的 Agent 规则</summary>
+
+除 JVMS 外，脚本使用 WinGet 的精确包名和 `--no-upgrade`。NVM 和 MSYS2 会打开安装界面。安装器可能请求管理员权限或更新 PATH。中途出错会停止，已装软件会保留，可在 Windows 的“已安装的应用”里卸载。安装后重新打开终端再检查。
+
+uv 和 nvm 装好后，按项目要求选择 Python 和 Node.js 版本。MSYS2 装好后，在 [UCRT64 终端](https://www.msys2.org/)里按需安装 GCC、CMake 和 Ninja。自定义安装位置可用 `MSYS2_ROOT` 指明。
+
+脚本在 x64 PowerShell 下下载 [JVMS v2.1.20](https://github.com/ystyle/jvms/releases/tag/v2.1.20)，校验 SHA-256 后解压到 `%USERPROFILE%\.better-ai-windows\tools\jvms\`。它不会执行需要管理员权限的 `jvms.exe init` 或切换 JDK。未初始化时，删除该便携文件即可撤销。
+
+两种模式可以分开跑。比如先用通用模式的 `-Modules zones` 建资源地图，再运行 `.\bootstrap.ps1 -Mode Developer -PrintRules`，生成的本机说明会引用这张地图。也可以用 `-RootMap "已有地图的路径"` 临时指定另一张。检查后再合入 Rulesync 等工具的本地规则源。输出包含本机路径，别提交到公开仓库。开发模式不会直接改写 Agent 配置。
+
+</details>
+
 ## 一句话开干（Agent-First 玩法）
 
 你不需要啃几千字配置教程，也不用盲跑黑盒批处理。打开你正在用的**任意 AI Coding Agent**，把下面这句话发给它：
@@ -83,7 +116,7 @@ baw --version
 ## 安全与隐私承诺
 
 - **绝不删系统文件、绝不装改 DLL 的主题包**：不碰 `SysWOW64`/`WinSxS`，不破坏 Windows 无障碍树（UIA）。
-- **绝不越权绕过 UAC**：需要管理员权限的项统一汇总在 `%USERPROFILE%\.better-ai-windows\run-admin-unlock.ps1`，公开透明、支持 `-WhatIf` 预览。
+- **绝不越权绕过 UAC**：需要管理员权限的 Windows 系统设置汇总在 `%USERPROFILE%\.better-ai-windows\run-admin-unlock.ps1`，支持 `-WhatIf` 预览。第三方安装器弹出的权限请求由用户自行决定。
 - **配置改动 100% 可回滚**：所有 Agent 规则、PowerShell Profile 与 HKCU 隐私修改均在 `%USERPROFILE%\.better-ai-windows\backups\` 自动留存原件；Everything / QuickLook 写入的 HKCU Run 自启动项可用 `02-search-everything.ps1 -Restore` / `04-mac-feel.ps1 -Restore` 一键移除（软件本体保留，如需卸载走 `scoop uninstall` / winget）。
 - **双兼容原版 Win10/11**：全部 `.ps1` 脚本采用 UTF-8 BOM 并严格兼容 Windows PowerShell 5.1 与 PowerShell 7。
 

@@ -13,6 +13,39 @@
 
 ---
 
+## Choose a setup mode
+
+| Mode | When to use it | Start here |
+| --- | --- | --- |
+| Standard (default) | Set up the original Scoop utilities, search and Windows settings | Follow the quickstart below. Existing commands still work. |
+| Developer | Pick tools on a new PC or reuse an existing development environment | Run the commands below from the repo. No Rust or Scoop required. |
+
+For example, if you work with Python and Node.js, preview the machine first and then select just those managers.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\bootstrap.ps1 -Mode Developer
+powershell -NoProfile -ExecutionPolicy Bypass -File .\bootstrap.ps1 -Mode Developer -Tools uv,nvm -Install
+```
+
+The default preview covers `uv,nvm,jvms,msys2,task`. You can also select `git,rg,fd,jq,fzf,bat,7z`. Installation requires both `-Tools` and `-Install`. Adding `-DryRun` always previews.
+
+- `[reuse]` means the tool was found and will be skipped.
+- `[missing]` means the tool was not found. Check PATH first if you use custom install locations.
+- `[review]` flags possible conflicts with Node.js, Java or compiler installations. This stops the entire batch before it starts. Check those items and omit them when retrying.
+
+<details>
+<summary>Install locations, version selection and existing agent rules</summary>
+
+Except for JVMS, installs use exact WinGet IDs and `--no-upgrade`. NVM and MSYS2 open their interactive installers. Installers may request elevation or update PATH. A failure stops the batch. Earlier installs remain and can be removed through Windows Installed Apps. Recheck in a new terminal.
+
+Choose Python and Node.js versions for your project after installing uv and nvm. Install GCC, CMake and Ninja as needed in the [MSYS2 UCRT64 shell](https://www.msys2.org/). Use `MSYS2_ROOT` to locate a custom installation.
+
+On x64 PowerShell, the script verifies the [JVMS v2.1.20](https://github.com/ystyle/jvms/releases/tag/v2.1.20) ZIP's SHA-256 and extracts the executable to `%USERPROFILE%\.better-ai-windows\tools\jvms\`. It never runs the elevated `jvms.exe init` or switches JDKs. Before initialization, remove the portable executable to undo this step.
+
+You can run the two modes separately. For example, create a map with Standard's `-Modules zones`, then run `.\bootstrap.ps1 -Mode Developer -PrintRules` to reference it in a local rule draft. Add `-RootMap "path to an existing map"` to override it for this run. Review the output before adding it to Rulesync or your other local rule source. Keep machine paths out of public repos. Developer mode leaves agent files untouched.
+
+</details>
+
 ## One-Sentence Quickstart (Agent-First)
 
 Hand this prompt to **any AI Coding Agent** running on your Windows PC:
