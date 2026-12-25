@@ -8,7 +8,8 @@ struct Fixture(PathBuf);
 
 impl Fixture {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("baw-dev {}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("wloom-dev {}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
         fs::create_dir(&dir).unwrap();
         let fixture = Self(dir);
         fixture.winget(0);
@@ -61,6 +62,7 @@ impl Fixture {
             )
             .env_remove("MSYS2_ROOT")
             .env_remove("JAVA_HOME")
+            .env_remove("FNM_DIR")
             .envs(["NVM_HOME", "NVM_SYMLINK"].map(|var| {
                 let path = self.0.join(var);
                 (var, if path.exists() { path } else { PathBuf::new() })
@@ -94,8 +96,9 @@ fn developer_preview_needs_no_build_or_installer() {
         for name in ["uv", "nvm", "jvms", "msys2", "task"] {
             assert!(log.contains(name), "{log}");
         }
-        assert!(!log.contains("WinSprig Doctor"));
+        assert!(!log.contains("WinLoom (经纬) Doctor"));
         assert!(!f.0.join("calls.txt").exists());
+        assert!(!f.0.join(".winloom").exists());
         assert!(!f.0.join(".better-ai-windows").exists());
     }
 }
@@ -241,6 +244,7 @@ fn corrupt_jvms_download_is_removed_before_extraction() {
     let f = Fixture::new("integrity");
     let log = f.run("-Mode Developer -Tools jvms -Install", false);
     assert!(log.contains("SHA-256"), "{log}");
+    assert!(!f.0.join(".winloom").exists());
     assert!(!f.0.join(".better-ai-windows").exists());
     assert!(!fs::read_dir(&f.0)
         .unwrap()
@@ -256,15 +260,16 @@ fn preview_explains_missing_winget_without_starting_a_partial_install() {
     assert!(log.contains("[missing] uv") && log.contains("WinGet"), "{log}");
     let error = f.run("-Mode Developer -Tools jvms,uv -Install", false);
     assert!(error.contains("WinGet") && !error.contains("SHA-256"), "{error}");
+    assert!(!f.0.join(".winloom").exists());
     assert!(!f.0.join(".better-ai-windows").exists());
 }
 
 #[test]
 fn developer_rules_reuse_the_standard_zone_map_unless_overridden() {
     let f = Fixture::new("from-zone");
-    let state = f.0.join(".better-ai-windows");
+    let state = f.0.join(".winloom");
     let zone = f.0.join("workspace");
-    let result = Command::new(env!("CARGO_BIN_EXE_baw"))
+    let result = Command::new(env!("CARGO_BIN_EXE_wloom"))
         .args(["zone", "init", "--state-dir"])
         .arg(&state)
         .arg("--hot-root")
@@ -288,6 +293,26 @@ fn developer_rules_reuse_the_standard_zone_map_unless_overridden() {
 }
 
 #[test]
+fn developer_rules_also_fallback_to_legacy_state_dir() {
+    let f = Fixture::new("legacy-zone");
+    let legacy_state = f.0.join(".better-ai-windows");
+    let zone = f.0.join("workspace");
+    let result = Command::new(env!("CARGO_BIN_EXE_wloom"))
+        .args(["zone", "init", "--state-dir"])
+        .arg(&legacy_state)
+        .arg("--hot-root")
+        .arg(&zone)
+        .arg("--cold-root")
+        .arg(&zone)
+        .args(["--mode", "register-only"])
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    let log = f.run("-Mode Developer -Tools uv -PrintRules", true);
+    assert!(log.contains("10_AI_ZONES\\ROOT_MAP.md"), "legacy state dir fallback failed: {log}");
+}
+
+#[test]
 fn unsupported_jvms_architecture_stops_other_installs_before_download() {
     let f = Fixture::new("unsupported");
     for arch in ["ARM64", "x86"] {
@@ -300,7 +325,7 @@ fn unsupported_jvms_architecture_stops_other_installs_before_download() {
 #[test]
 fn unreadable_saved_map_does_not_block_the_local_tool_draft() {
     let f = Fixture::new("broken-config");
-    let state = f.0.join(".better-ai-windows");
+    let state = f.0.join(".winloom");
     fs::create_dir(&state).unwrap();
     let config = state.join("config.json");
     fs::write(&config, "{broken").unwrap();

@@ -1,12 +1,12 @@
 {
-  "name": "winsprig",
-  "version": "1.2.0",
-  "description": "Turn any Windows 10/11 PC into a MacBook-grade, Agent-native workstation in one conversation (Claude Code, Antigravity, Codex, Cursor, Windsurf, Cline, DSH). Rust core: baw.exe.",
+  "name": "winloom",
+  "version": "1.4.0",
+  "description": "WinLoom (经纬): Weave any Windows 10/11 PC into a MacBook-grade, Agent-native workstation in one conversation (Claude Code, Antigravity, Codex, Cursor, Windsurf, Cline, Copilot, DSH). Rust core: wloom.exe.",
   "author": {
     "name": "Koala-No"
   },
   "license": "MIT",
-  "homepage": "https://github.com/Koala-No/better-ai-windows",
-  "repository": "https://github.com/Koala-No/better-ai-windows",
+  "homepage": "https://github.com/Koala-No/WinLoom",
+  "repository": "https://github.com/Koala-No/WinLoom",
   "skills": "./skills/"
 }

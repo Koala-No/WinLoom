@@ -1,9 +1,9 @@
 ﻿<#
 .SYNOPSIS
-    WinSprig — optional CLI bootstrapper (PowerShell 5.1 & 7 compatible).
+    WinLoom (经纬) — optional CLI bootstrapper (PowerShell 5.1 & 7 compatible).
 .DESCRIPTION
-    Resolves the Rust `baw.exe` CLI (repo root -> target\release -> PATH; builds it with
-    `cargo build --release` when Rust is installed), runs `baw doctor`, and optionally
+    Resolves the Rust `wloom.exe` CLI (repo root -> target\release -> PATH; builds it with
+    `cargo build --release` when Rust is installed), runs `wloom doctor`, and optionally
     dispatches selected modules. Use -Mode Developer for an independent toolchain
     preview on a new PC, or add -Tools uv,nvm -Install to install selected tools.
 #>
@@ -36,25 +36,28 @@ if ($Tools.Count -or $Install -or $PrintRules -or $RootMap) {
     throw 'Use -Mode Developer with -Tools, -Install, -PrintRules or -RootMap.'
 }
 
-function Find-Baw {
+function Find-Wloom {
     $candidates = @(
-        (Join-Path $repoRoot 'baw.exe'),
-        (Join-Path $repoRoot 'target\release\baw.exe'),
-        (Join-Path $repoRoot 'target\debug\baw.exe')
+        (Join-Path $repoRoot 'wloom.exe'),
+        (Join-Path $repoRoot 'target\release\wloom.exe'),
+        (Join-Path $repoRoot 'target\debug\wloom.exe'),
+        (Join-Path $repoRoot 'baw.exe')
     )
     foreach ($c in $candidates) {
         if (Test-Path -LiteralPath $c) { return $c }
     }
-    $cmd = Get-Command 'baw' -ErrorAction SilentlyContinue
-    if ($cmd -and $cmd.Source) { return $cmd.Source }
+    foreach ($name in @('wloom', 'baw')) {
+        $cmd = Get-Command $name -ErrorAction SilentlyContinue
+        if ($cmd -and $cmd.Source) { return $cmd.Source }
+    }
     return $null
 }
 
-$baw = Find-Baw
-if (-not $baw) {
+$wloom = Find-Wloom
+if (-not $wloom) {
     $cargo = Get-Command 'cargo' -ErrorAction SilentlyContinue
     if ($cargo) {
-        Write-Host '[Step 0] baw.exe not found - building with cargo (cargo build --release)...' -ForegroundColor Yellow
+        Write-Host '[Step 0] wloom.exe not found - building with cargo (cargo build --release)...' -ForegroundColor Yellow
         Push-Location $repoRoot
         $prevEap = $ErrorActionPreference
         $cargoCode = 1
@@ -67,24 +70,24 @@ if (-not $baw) {
             Pop-Location
         }
         if ($cargoCode -ne 0) { Write-Error 'cargo build --release failed.' }
-        $baw = Find-Baw
+        $wloom = Find-Wloom
     }
 }
-if (-not $baw) {
-    Write-Warning 'baw.exe not found and Rust/cargo is not installed.'
-    Write-Host 'Option A: download baw.exe from https://github.com/Koala-No/better-ai-windows/releases and place it next to bootstrap.ps1' -ForegroundColor Yellow
+if (-not $wloom) {
+    Write-Warning 'wloom.exe not found and Rust/cargo is not installed.'
+    Write-Host 'Option A: download wloom.exe from https://github.com/Koala-No/WinLoom/releases and place it next to bootstrap.ps1' -ForegroundColor Yellow
     Write-Host 'Option B: install Rust:  winget install --id Rustlang.Rustup --scope user --accept-package-agreements --accept-source-agreements' -ForegroundColor Cyan
     exit 1
 }
 
-Write-Host "[Step 0] baw CLI: $baw" -ForegroundColor Green
-& $baw doctor
+Write-Host "[Step 0] WinLoom CLI: $wloom" -ForegroundColor Green
+& $wloom doctor
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if ($DoctorOnly -or ($Modules.Count -eq 0)) {
-    Write-Host 'Preview Standard setup: .\bootstrap.ps1 -Modules cli,search -DryRun'
+    Write-Host 'Preview Standard setup: .\bootstrap.ps1 -Modules cli,search,os-unlock -DryRun'
     Write-Host 'Preview Developer tools: .\bootstrap.ps1 -Mode Developer'
-    Write-Host "`nTip: Hand this repository's SKILL.md to your Coding Agent (Claude Code / Antigravity / Codex / Cursor / DSH) for interactive setup." -ForegroundColor Cyan
+    Write-Host "`nTip: Hand this repository's SKILL.md to your Coding Agent (Claude Code / Antigravity / Codex / Cursor / Windsurf / Cline / DSH) for interactive setup." -ForegroundColor Cyan
     exit 0
 }
 
@@ -93,6 +96,9 @@ $psModMap = @{
     'search'    = 'scripts\modules\02-search-everything.ps1'
     'os-unlock' = 'scripts\modules\03-os-unlock.ps1'
     'mac-feel'  = 'scripts\modules\04-mac-feel.ps1'
+    'linux-cli' = 'scripts\modules\08-linux-cli.ps1'
+    'linux-desktop' = 'scripts\modules\05-linux-desktop.ps1'
+    'wsl-bridge' = 'scripts\modules\09-wsl-bridge.ps1'
     'privacy'   = 'scripts\modules\06-privacy-safe.ps1'
 }
 
@@ -109,13 +115,19 @@ foreach ($m in $flatModules) {
         $target = Join-Path $repoRoot $psModMap[$m]
         Write-Host "`n=== Running module: $m ===" -ForegroundColor Cyan
         if ($DryRun) { & $target -DryRun } else { & $target }
+    } elseif ($m -eq 'xdg') {
+        if ($DryRun) { & $wloom xdg --dry-run } else { & $wloom xdg }
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     } elseif ($m -eq 'zones') {
         Write-Host "`n=== Running module: zones ===" -ForegroundColor Cyan
-        if ($DryRun) { & $baw zone init --mode register-only --dry-run } else { & $baw zone init --mode register-only }
+        if ($DryRun) { & $wloom zone init --mode register-only --dry-run } else { & $wloom zone init --mode register-only }
     } elseif ($m -eq 'agent-sync') {
         Write-Host "`n=== Running module: agent-sync ===" -ForegroundColor Cyan
-        if ($DryRun) { & $baw agent-sync sync --dry-run } else { & $baw agent-sync sync }
+        if ($DryRun) { & $wloom agent-sync sync --dry-run } else { & $wloom agent-sync sync }
+    } elseif ($m -eq 'self-install') {
+        Write-Host "`n=== Running module: self-install ===" -ForegroundColor Cyan
+        if ($DryRun) { & $wloom self-install --dry-run } else { & $wloom self-install }
     } else {
-        Write-Warning "Unknown module: $m (valid: cli, search, os-unlock, mac-feel, zones, privacy, agent-sync)"
+        Write-Warning "Unknown module: $m (valid: xdg, linux-cli, linux-desktop, wsl-bridge, cli, search, os-unlock, mac-feel, zones, privacy, agent-sync, self-install)"
     }
 }

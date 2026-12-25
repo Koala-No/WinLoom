@@ -1,4 +1,4 @@
-name: WinSprig release
+name: WinLoom release
 on:
   push:
     tags: ['v*']
@@ -26,12 +26,12 @@ jobs:
           BAW_TEST_POWERSHELL: pwsh.exe
         run: cargo test --locked --test developer_profile
       - run: cargo build --locked --release
-      - run: ./target/release/baw.exe privacy-gate --repo .
+      - run: ./target/release/wloom.exe privacy-gate --repo .
       - name: Package and smoke-test Windows x64
         run: |
-          $name = "WinSprig-$env:GITHUB_REF_NAME-windows-x64"
+          $name = "WinLoom-$env:GITHUB_REF_NAME-windows-x64"
           New-Item -ItemType Directory $name
-          Copy-Item target/release/baw.exe,bootstrap.ps1,LICENSE,README*.md,SKILL.md,scripts,templates,assets,skills,.claude-plugin -Destination $name -Recurse
+          Copy-Item target/release/wloom.exe,bootstrap.ps1,LICENSE,README*.md,SKILL.md,scripts,templates,assets,skills,.claude-plugin -Destination $name -Recurse
           Compress-Archive -Path $name -DestinationPath "$name.zip"
           Expand-Archive "$name.zip" -DestinationPath smoke
           Set-Location "smoke/$name"
@@ -44,4 +44,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME "WinSprig-$env:GITHUB_REF_NAME-windows-x64.zip" SHA256SUMS.txt --verify-tag --title "WinSprig（芽窗）$env:GITHUB_REF_NAME" --notes 'Windows x64 便携版。解压后在 PowerShell 中运行 `.\baw.exe doctor` 做只读体检。开发模式可按需启用。由 Koala-No 基于 Better AI Windows 独立维护。'
+          gh release create $env:GITHUB_REF_NAME "WinLoom-$env:GITHUB_REF_NAME-windows-x64.zip" SHA256SUMS.txt --verify-tag --title "WinLoom（经纬）$env:GITHUB_REF_NAME" --notes 'Windows x64 便携版。解压后在 PowerShell 中运行 `.\wloom.exe doctor` 做只读体检，或运行 `.\wloom.exe self-install` 驻留到用户 PATH。开发模式可按需启用。由 Koala-No 独立维护。'

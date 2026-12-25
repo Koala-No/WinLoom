@@ -1,18 +1,21 @@
 [package]
-name = "baw"
-version = "1.2.0"
+name = "winloom"
+version = "1.4.0"
 edition = "2021"
-description = "WinSprig CLI (Rust): doctor / zone / agent-sync / privacy-gate"
+description = "WinLoom (经纬) CLI: doctor / xdg / export / tools / zone / agent-sync / self-install / privacy-gate"
 license = "MIT"
 
 [[bin]]
-name = "baw"
+name = "wloom"
 path = "src/main.rs"
 
 [dependencies]
 serde_json = "1"
 chrono = "0.4"
 regex = "1"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
 
 [profile.release]
 opt-level = "s"

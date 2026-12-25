@@ -10,6 +10,7 @@ __pycache__/
 venv/
 
 # Runtime & scratch
+.winloom/
 .better-ai-windows/
 .superpowers/
 .tmp/
@@ -18,4 +19,5 @@ venv/
 
 # Rust build output
 /target/
+wloom.exe
 baw.exe

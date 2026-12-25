@@ -2,7 +2,7 @@
 .SYNOPSIS
     Install Everything + es CLI for millisecond whole-PC search.
 .DESCRIPTION
-    Installs extras/everything and main/everything-cli via Scoop.
+    Installs extras/everything and main/everything-cli via Scoop (or reuses an existing Everything).
     Resolves ScoopDir across env, User registry hive, and config.json.
     If elevated, installs the Everything NTFS service for true USN indexing.
     If non-elevated, configures safe zero-UAC folder indexing (BOM-less INI) as immediate fallback.
@@ -10,13 +10,22 @@
 [CmdletBinding()]
 param(
     [string]$ScoopDir = '',
-    [string]$StateDir = (Join-Path $env:USERPROFILE '.better-ai-windows'),
+    [string]$StateDir = '',
     [switch]$Autostart,
     [switch]$Restore,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Resolve-DefaultStateDir([string]$Explicit) {
+    if ($Explicit) { return $Explicit }
+    $primary = Join-Path $env:USERPROFILE '.winloom'
+    $legacy = Join-Path $env:USERPROFILE '.better-ai-windows'
+    if (Test-Path -LiteralPath $primary) { return $primary }
+    if (Test-Path -LiteralPath $legacy) { return $legacy }
+    return $primary
+}
 
 function Resolve-ScoopDir([string]$Explicit, [string]$StatePath) {
     if ($Explicit) { return $Explicit }
@@ -127,6 +136,7 @@ function Update-EverythingIni([string]$IniPath, [System.Collections.IDictionary]
     [System.IO.File]::WriteAllText($IniPath, (($lines -join "`r`n") + "`r`n"), $utf8NoBom)
 }
 
+$StateDir = Resolve-DefaultStateDir -Explicit $StateDir
 $ScoopDir = Resolve-ScoopDir -Explicit $ScoopDir -StatePath $StateDir
 $shimsDir = Join-Path $ScoopDir 'shims'
 if ((Test-Path $shimsDir) -and (($env:PATH -split ';') -notcontains $shimsDir)) {
@@ -142,13 +152,14 @@ Write-Host "[02-search-everything] ScoopDir=$ScoopDir | Elevated=$isAdmin | Exis
 if ($Restore) {
     $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
     if ($DryRun) {
-        Write-Host "[DRY-RUN] Would remove HKCU Run value 'Everything_BetterAIWin' (installed Everything stays intact)." -ForegroundColor Yellow
+        Write-Host "[DRY-RUN] Would remove HKCU Run autostart entry 'Everything_WinLoom' (and legacy 'Everything_BetterAIWin')." -ForegroundColor Yellow
         exit 0
     }
     if (Test-Path $runKey) {
+        Remove-ItemProperty -Path $runKey -Name 'Everything_WinLoom' -ErrorAction SilentlyContinue
         Remove-ItemProperty -Path $runKey -Name 'Everything_BetterAIWin' -ErrorAction SilentlyContinue
     }
-    Write-Host "[OK] Removed Everything autostart entry 'Everything_BetterAIWin' (app itself left installed)." -ForegroundColor Green
+    Write-Host "[OK] Removed Everything autostart entry (app itself left installed)." -ForegroundColor Green
     exit 0
 }
 if ($DryRun) {
@@ -173,7 +184,12 @@ if ($existingEv.found) {
         if ($LASTEXITCODE -eq 0 -and ($probeOut -match '^\d+$')) {
             Write-Host "[OK] Verified Everything IPC ready ($probeOut indexed items)." -ForegroundColor Green
         } elseif ($existingEv.is_15) {
-            Write-Host "[WARN] es IPC probe failed against Everything 1.5. Either pass '-instance 1.5a' or disable alpha_instance in Everything 1.5." -ForegroundColor Yellow
+            $probe15 = & $esCmd.Source -instance 1.5a -get-result-count 2>&1
+            if ($LASTEXITCODE -eq 0 -and ($probe15 -match '^\d+$')) {
+                Write-Host "[OK] Everything 1.5a responded on '-instance 1.5a' ($probe15 items). Tip: run 'es -instance 1.5a -save-settings'." -ForegroundColor Green
+            } else {
+                Write-Host "[WARN] es IPC probe failed against Everything 1.5. Either pass '-instance 1.5a' or disable alpha_instance in Everything 1.5." -ForegroundColor Yellow
+            }
         } else {
             Write-Host "[WARN] es IPC probe did not respond ($probeOut). Ensure Everything tray client is running." -ForegroundColor Yellow
         }
@@ -182,6 +198,9 @@ if ($existingEv.found) {
     exit 0
 }
 
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    & scoop install main/git
+}
 $buckets = & scoop bucket list 2>$null
 if (-not ($buckets -match 'extras')) {
     & scoop bucket add extras
@@ -213,10 +232,10 @@ if ($isAdmin) {
     }
     # Upsert INI keys BEFORE starting the service so user preferences are preserved and not clobbered on exit
     $adminKeys = [ordered]@{
-        'run_as_admin'                   = '0'
-        'allow_admin_options'            = '0'
-        'auto_include_fixed_volumes'     = '1'
-        'auto_include_removable_volumes' = '0'
+        'run_as_admin'                    = '0'
+        'allow_admin_options'             = '0'
+        'auto_include_fixed_volumes'      = '1'
+        'auto_include_removable_volumes'  = '0'
         'auto_include_fixed_refs_volumes' = '1'
     }
     Update-EverythingIni -IniPath $evIni -Updates $adminKeys
@@ -230,15 +249,15 @@ if ($isAdmin) {
     $quoted = ($folders | ForEach-Object { '"' + $_ + '"' }) -join ','
     $ones = (($folders | ForEach-Object { '1' }) -join ',')
     $folderKeys = [ordered]@{
-        'run_as_admin'                   = '0'
-        'allow_admin_options'            = '0'
-        'auto_include_fixed_volumes'     = '0'
-        'auto_include_removable_volumes' = '0'
+        'run_as_admin'                    = '0'
+        'allow_admin_options'             = '0'
+        'auto_include_fixed_volumes'      = '0'
+        'auto_include_removable_volumes'  = '0'
         'auto_include_fixed_refs_volumes' = '0'
-        'folders'                        = $quoted
-        'folder_subfolders'              = $ones
-        'folder_monitor_changes'         = $ones
-        'folder_update_types'            = $ones
+        'folders'                         = $quoted
+        'folder_subfolders'               = $ones
+        'folder_monitor_changes'          = $ones
+        'folder_update_types'             = $ones
     }
     Update-EverythingIni -IniPath $evIni -Updates $folderKeys
     Write-Host "[INFO] Non-admin mode: configured zero-UAC folder indexing ($($folders -join ', '))." -ForegroundColor Yellow
@@ -247,7 +266,8 @@ if ($isAdmin) {
 
 if ($Autostart) {
     $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-    Set-ItemProperty -Path $runKey -Name 'Everything_BetterAIWin' -Value "`"$evExe`" -startup"
+    Remove-ItemProperty -Path $runKey -Name 'Everything_BetterAIWin' -ErrorAction SilentlyContinue
+    Set-ItemProperty -Path $runKey -Name 'Everything_WinLoom' -Value "`"$evExe`" -startup"
 }
 
 Start-Process -FilePath $evExe -ArgumentList '-startup' -WindowStyle Hidden

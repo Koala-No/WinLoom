@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Deep Midnight Slate Squircle -->
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B1324"/>
+      <stop offset="55%" stop-color="#0F1B31"/>
+      <stop offset="100%" stop-color="#162847"/>
+    </linearGradient>
+    <!-- Specular Rim Border -->
+    <linearGradient id="rim-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="50%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <!-- Sky-Cyan Vertical Warp (Continuous physical ribbon lighting across weave) -->
+    <linearGradient id="warp-cyan" gradientUnits="userSpaceOnUse" x1="256" y1="78" x2="256" y2="434">
+      <stop offset="0%" stop-color="#7DD3FC"/>
+      <stop offset="45%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <!-- Emerald-Mint Horizontal Weft (Continuous physical ribbon lighting across weave) -->
+    <linearGradient id="weft-emerald" gradientUnits="userSpaceOnUse" x1="78" y1="256" x2="434" y2="256">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="50%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Windows 11 Squircle Tile -->
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="url(#bg-grad)" stroke="url(#rim-grad)" stroke-width="10"/>
+
+  <!--
+    Exact C4 Rotational 2x2 Woven Windows Matrix:
+    Ribbon width = 82px | Central window pane gap = 80px (216..296) | Weave cut gap = 14px
+    Outer tips = 78..434 (42px solid outer caps, 204px continuous over-bridges)
+  -->
+
+  <!-- 1. Top Horizontal Weft (Emerald): OVER Left Warp (78..282), UNDER Right Warp (392..434) -->
+  <path d="M102,134 H272 A10,10 0 0 1 282,144 V206 A10,10 0 0 1 272,216 H102 A24,24 0 0 1 78,192 V158 A24,24 0 0 1 102,134 Z" fill="url(#weft-emerald)"/>
+  <path d="M402,134 H410 A24,24 0 0 1 434,158 V192 A24,24 0 0 1 410,216 H402 A10,10 0 0 1 392,206 V144 A10,10 0 0 1 402,134 Z" fill="url(#weft-emerald)"/>
+
+  <!-- 2. Right Vertical Warp (Cyan): OVER Top Weft (78..282), UNDER Bottom Weft (392..434) -->
+  <path d="M320,78 H354 A24,24 0 0 1 378,102 V272 A10,10 0 0 1 368,282 H306 A10,10 0 0 1 296,272 V102 A24,24 0 0 1 320,78 Z" fill="url(#warp-cyan)"/>
+  <path d="M306,392 H368 A10,10 0 0 1 378,402 V410 A24,24 0 0 1 354,434 H320 A24,24 0 0 1 296,410 V402 A10,10 0 0 1 306,392 Z" fill="url(#warp-cyan)"/>
+
+  <!-- 3. Bottom Horizontal Weft (Emerald): UNDER Left Warp (78..120), OVER Right Warp (230..434) -->
+  <path d="M102,296 H110 A10,10 0 0 1 120,306 V368 A10,10 0 0 1 110,378 H102 A24,24 0 0 1 78,354 V320 A24,24 0 0 1 102,296 Z" fill="url(#weft-emerald)"/>
+  <path d="M240,296 H410 A24,24 0 0 1 434,320 V354 A24,24 0 0 1 410,378 H240 A10,10 0 0 1 230,368 V306 A10,10 0 0 1 240,296 Z" fill="url(#weft-emerald)"/>
+
+  <!-- 4. Left Vertical Warp (Cyan): UNDER Top Weft (78..120), OVER Bottom Weft (230..434) -->
+  <path d="M158,78 H192 A24,24 0 0 1 216,102 V110 A10,10 0 0 1 206,120 H144 A10,10 0 0 1 134,110 V102 A24,24 0 0 1 158,78 Z" fill="url(#warp-cyan)"/>
+  <path d="M144,230 H206 A10,10 0 0 1 216,240 V410 A24,24 0 0 1 192,434 H158 A24,24 0 0 1 134,410 V240 A10,10 0 0 1 144,230 Z" fill="url(#warp-cyan)"/>
+
+  <!-- Crisp Terminal Prompt '>' Integrated in Bottom-Left Crossing (center 175, 337) -->
+  <path d="M161 315 L189 337 L161 359" fill="none" stroke="#082F49" stroke-width="23" stroke-linecap="round" stroke-linejoin="round" opacity="0.42"/>
+  <path d="M161 315 L189 337 L161 359" fill="none" stroke="#F8FAFC" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,4 +1,4 @@
-//! Universal Block-Zone Asset Tree CLI (`baw zone ...`) — Disk = Truth asset map.
+//! Universal Block-Zone Asset Tree CLI (`wloom zone ...`) — Disk = Truth asset map.
 use crate::util::*;
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -122,6 +122,37 @@ fn save_state_config(state: &Path, updates: &[(&str, String)]) -> std::io::Resul
     Ok(())
 }
 
+/// Adopt an existing `ROOT_MAP.md` (such as `D:\Env\ROOT_MAP.md`) into state `config.json`
+/// without creating a `10_AI_ZONES` folder at the drive root.
+pub fn adopt_root_map(map_file: &Path, state_dir: &Path, dry_run: bool) -> Result<Value, String> {
+    if !map_file.is_file() {
+        return Err(format!("Root map file not found: {}", map_file.display()));
+    }
+    let canon = fs::canonicalize(map_file).unwrap_or_else(|_| abs(map_file));
+    let map_clean = clean_path(&canon);
+    let sibling_manifest = canon
+        .parent()
+        .map(|d| d.join("asset-tree.json"))
+        .filter(|p| p.is_file())
+        .map(|p| clean_path(&p))
+        .unwrap_or_default();
+
+    if !dry_run {
+        let mut updates = vec![("root_map", map_clean.clone())];
+        if !sibling_manifest.is_empty() {
+            updates.push(("manifest_path", sibling_manifest.clone()));
+        }
+        save_state_config(state_dir, &updates).map_err(|e| format!("failed to write config.json: {e}"))?;
+    }
+
+    Ok(json!({
+        "dry_run": dry_run,
+        "mode": "adopt",
+        "root_map": map_clean,
+        "manifest_path": if sibling_manifest.is_empty() { Value::Null } else { Value::String(sibling_manifest) },
+    }))
+}
+
 fn render_zone_card(zone: &Value) -> String {
     let s = |k: &str| zone.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
     let mut lines = vec![
@@ -198,10 +229,23 @@ fn entry(name: &str, ident: &str, cpath: &Path, tags: &[&str]) -> Value {
     json!({"name": name, "real_identity": ident, "canonical_path": cpath.to_string_lossy(), "tags": tags})
 }
 
+#[cfg(test)]
 pub fn init_zones(hot_root: &Path, cold_root: &Path, mode: &str, dry_run: bool, state_dir: Option<&Path>) -> Value {
+    init_zones_at(hot_root, cold_root, None, mode, dry_run, state_dir)
+}
+
+pub fn init_zones_at(
+    hot_root: &Path,
+    cold_root: &Path,
+    custom_map_dir: Option<&Path>,
+    mode: &str,
+    dry_run: bool,
+    state_dir: Option<&Path>,
+) -> Value {
     let hot_root = abs(hot_root);
     let cold_root = abs(cold_root);
-    let ai_zone_dir = hot_root.join("10_AI_ZONES");
+    let ai_zone_dir = custom_map_dir.map(abs).unwrap_or_else(|| hot_root.join("10_AI_ZONES"));
+    let ai_zone_leaf = ai_zone_dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "10_AI_ZONES".into());
     let manifest_path = ai_zone_dir.join("asset-tree.json");
 
     let mut managed: Vec<String> = vec![hot_root.to_string_lossy().to_string(), cold_root.to_string_lossy().to_string()];
@@ -212,7 +256,7 @@ pub fn init_zones(hot_root: &Path, cold_root: &Path, mode: &str, dry_run: bool, 
     if mode == "scaffold" {
         for (zid, tier, purpose) in STANDARD_ZONES {
             let base = if tier == "hot" { &hot_root } else { &cold_root };
-            let zpath = base.join(zid);
+            let zpath = if zid == "10_AI_ZONES" { ai_zone_dir.clone() } else { base.join(zid) };
             let mut entries: Vec<Value> = Vec::new();
             if zid == "10_AI_ZONES" {
                 entries.push(entry("ROOT_MAP.md", "Master asset map for humans and AI agents", &zpath.join("ROOT_MAP.md"), &["map", "index", "root"]));
@@ -245,7 +289,7 @@ pub fn init_zones(hot_root: &Path, cold_root: &Path, mode: &str, dry_run: bool, 
             for child in children {
                 let name = child.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 let low = name.to_lowercase();
-                if SYSTEM_IGNORE.contains(&low.as_str()) || name == "10_AI_ZONES" || name.starts_with('.') {
+                if SYSTEM_IGNORE.contains(&low.as_str()) || name == "10_AI_ZONES" || name.eq_ignore_ascii_case(&ai_zone_leaf) || name.starts_with('.') {
                     continue;
                 }
                 if child.is_dir() {
@@ -406,10 +450,18 @@ pub fn audit_manifest(manifest: &Value) -> Value {
 pub fn install_zone_shim(shim_dir: &Path, manifest_path: &Path) -> std::io::Result<PathBuf> {
     fs::create_dir_all(shim_dir)?;
     let cmd = shim_dir.join("zone.cmd");
-    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("baw.exe"));
+    let local_exe = shim_dir.join("wloom.exe");
+    let exe_expr = if local_exe.is_file() {
+        "%~dp0wloom.exe".to_string()
+    } else {
+        std::env::current_exe()
+            .unwrap_or_else(|_| PathBuf::from("wloom.exe"))
+            .to_string_lossy()
+            .to_string()
+    };
     let content = format!(
         "@echo off\r\nchcp 65001 >nul\r\n\"{}\" zone --manifest \"{}\" %*\r\n",
-        exe.to_string_lossy(),
+        exe_expr,
         manifest_path.to_string_lossy()
     );
     fs::write(&cmd, content)?;
@@ -434,7 +486,6 @@ pub fn run(args: &[String]) -> i32 {
         match args[i].as_str() {
             "--manifest" => manifest_opt = opt_val(args, &mut i),
             "--state-dir" => state_opt = opt_val(args, &mut i).map(PathBuf::from),
-            s if s.starts_with("--") => positional.push(s.to_string()),
             s => positional.push(s.to_string()),
         }
         i += 1;
@@ -442,42 +493,65 @@ pub fn run(args: &[String]) -> i32 {
     let state_dir = state_opt.map(|p| abs(&p)).unwrap_or_else(default_state_dir);
     let cmd = positional.first().cloned().unwrap_or_default();
     if cmd.is_empty() {
-        eprintln!("[ERR] usage: baw zone [--manifest PATH] [--state-dir DIR] <init|tree|find|cards|audit>");
+        eprintln!("[ERR] usage: wloom zone [--manifest PATH] [--state-dir DIR] <init|adopt|tree|find|cards|audit>");
         return 2;
+    }
+
+    if cmd == "adopt" {
+        let mut target_map = String::new();
+        let mut dry_run = false;
+        for arg in positional.iter().skip(1) {
+            if arg == "--dry-run" {
+                dry_run = true;
+            } else if !arg.starts_with("--") && target_map.is_empty() {
+                target_map = arg.clone();
+            }
+        }
+        if target_map.is_empty() {
+            eprintln!("[ERR] usage: wloom zone [--state-dir DIR] adopt <ROOT_MAP.md> [--dry-run]");
+            return 2;
+        }
+        match adopt_root_map(Path::new(&target_map), &state_dir, dry_run) {
+            Ok(res) => {
+                println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
+                return 0;
+            }
+            Err(e) => {
+                eprintln!("[ERR] {e}");
+                return 1;
+            }
+        }
     }
 
     if cmd == "init" {
         let mut hot_root = String::new();
         let mut cold_root = String::new();
+        let mut map_dir = String::new();
         let mut mode = "register-only".to_string();
         let mut dry_run = false;
         let mut shim_dir = String::new();
         let mut j = 1;
         while j < positional.len() {
             match positional[j].as_str() {
-                "--hot-root" => {
-                    if j + 1 < positional.len() {
-                        j += 1;
-                        hot_root = positional[j].clone();
-                    }
+                "--hot-root" if j + 1 < positional.len() => {
+                    j += 1;
+                    hot_root = positional[j].clone();
                 }
-                "--cold-root" => {
-                    if j + 1 < positional.len() {
-                        j += 1;
-                        cold_root = positional[j].clone();
-                    }
+                "--cold-root" if j + 1 < positional.len() => {
+                    j += 1;
+                    cold_root = positional[j].clone();
                 }
-                "--mode" => {
-                    if j + 1 < positional.len() {
-                        j += 1;
-                        mode = positional[j].clone();
-                    }
+                "--map-dir" if j + 1 < positional.len() => {
+                    j += 1;
+                    map_dir = positional[j].clone();
                 }
-                "--install-shim" => {
-                    if j + 1 < positional.len() {
-                        j += 1;
-                        shim_dir = positional[j].clone();
-                    }
+                "--mode" if j + 1 < positional.len() => {
+                    j += 1;
+                    mode = positional[j].clone();
+                }
+                "--install-shim" if j + 1 < positional.len() => {
+                    j += 1;
+                    shim_dir = positional[j].clone();
                 }
                 "--dry-run" => dry_run = true,
                 _ => {}
@@ -491,11 +565,14 @@ pub fn run(args: &[String]) -> i32 {
         let (dhot, dcold) = resolve_default_roots(&detect_fixed_drives(), &home_dir());
         let hot = if hot_root.is_empty() { dhot } else { PathBuf::from(hot_root) };
         let cold = if cold_root.is_empty() { dcold } else { PathBuf::from(cold_root) };
-        let mut res = init_zones(&hot, &cold, &mode, dry_run, Some(&state_dir));
+        let custom_dir = if map_dir.is_empty() { None } else { Some(PathBuf::from(map_dir)) };
+        let mut res = init_zones_at(&hot, &cold, custom_dir.as_deref(), &mode, dry_run, Some(&state_dir));
         if !shim_dir.is_empty() && !dry_run {
             let mp = res.get("manifest_path").and_then(|v| v.as_str()).unwrap_or("").to_string();
             if let Ok(shim) = install_zone_shim(Path::new(&shim_dir), Path::new(&mp)) {
-                res.as_object_mut().map(|m| m.insert("shim".into(), Value::String(shim.to_string_lossy().to_string())));
+                if let Some(m) = res.as_object_mut() {
+                    m.insert("shim".into(), Value::String(shim.to_string_lossy().to_string()));
+                }
             }
         }
         println!("{}", serde_json::to_string_pretty(&res).unwrap_or_default());
@@ -576,7 +653,7 @@ mod tests {
     use super::*;
 
     fn tmp_base(name: &str) -> PathBuf {
-        let base = std::env::temp_dir().join(format!("baw-zone-{}-{}", name, std::process::id()));
+        let base = std::env::temp_dir().join(format!("wloom-zone-{}-{}", name, std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let _ = fs::create_dir_all(&base);
         base
@@ -591,6 +668,23 @@ mod tests {
         let (h2, c2) = resolve_default_roots(&["C".to_string(), "D".to_string(), "E".to_string()], home);
         assert_eq!(h2, PathBuf::from(r"D:\"));
         assert_eq!(c2, PathBuf::from(r"E:\"));
+    }
+
+    #[test]
+    fn adopt_existing_root_map_registers_config_without_creating_10_ai_zones() {
+        let base = tmp_base("adopt");
+        let env_dir = base.join("Env");
+        fs::create_dir_all(&env_dir).unwrap();
+        let existing_map = env_dir.join("ROOT_MAP.md");
+        fs::write(&existing_map, "# My Custom Map\n").unwrap();
+        let state = base.join("state");
+
+        let res = adopt_root_map(&existing_map, &state, false).unwrap();
+        assert_eq!(res["mode"], json!("adopt"));
+        assert!(!base.join("10_AI_ZONES").exists());
+        let cfg: Value = serde_json::from_str(&fs::read_to_string(state.join("config.json")).unwrap()).unwrap();
+        assert!(cfg["root_map"].as_str().unwrap().ends_with("ROOT_MAP.md"));
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]

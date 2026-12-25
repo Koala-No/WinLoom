@@ -13,18 +13,23 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $packages = [ordered]@{
-    uv = 'astral-sh.uv'
-    nvm = 'AuthorSoftware.NVMWindows'
-    jvms = 'ystyle/jvms v2.1.20 (portable)'
+    uv    = 'astral-sh.uv'
+    nvm   = 'AuthorSoftware.NVMWindows'
+    fnm   = 'Schniz.fnm'
+    jvms  = 'ystyle/jvms v2.1.20 (portable)'
     msys2 = 'MSYS2.MSYS2'
-    task = 'Task.Task'
-    git = 'Git.Git'
-    rg = 'BurntSushi.ripgrep.MSVC'
-    fd = 'sharkdp.fd'
-    jq = 'jqlang.jq'
-    fzf = 'junegunn.fzf'
-    bat = 'sharkdp.bat'
-    '7z' = '7zip.7zip'
+    mise = 'jdx.mise'
+    chezmoi = 'twpayne.chezmoi'
+    task  = 'Task.Task'
+    git   = 'Git.Git'
+    rg    = 'BurntSushi.ripgrep.MSVC'
+    fd    = 'sharkdp.fd'
+    jq    = 'jqlang.jq'
+    fzf   = 'junegunn.fzf'
+    bat   = 'sharkdp.bat'
+    '7z'  = '7zip.7zip'
+    gh    = 'GitHub.cli'
+    pwsh  = 'Microsoft.PowerShell'
 }
 
 $selected = @('uv', 'nvm', 'jvms', 'msys2', 'task')
@@ -35,17 +40,34 @@ if ($RootMap -and -not $PrintRules) { throw '-RootMap requires -PrintRules.' }
 if ($Tools.Count) {
     $selected = @($Tools -split ',' | ForEach-Object { $_.Trim().ToLowerInvariant() } | Select-Object -Unique)
 }
+if ($Install -and $selected -contains 'mise' -and ($selected | Where-Object { $_ -in @('nvm','fnm','jvms') })) {
+    throw 'Select mise separately from nvm, fnm and jvms.'
+}
 foreach ($name in $selected) {
     if (-not $packages.Contains($name)) {
         throw "Unknown tool '$name'. Choose from: $($packages.Keys -join ', ')"
     }
 }
 
-$jvmsExe = Join-Path $env:USERPROFILE '.better-ai-windows\tools\jvms\jvms.exe'
+$primaryState = Join-Path $env:USERPROFILE '.winloom'
+$legacyState = Join-Path $env:USERPROFILE '.better-ai-windows'
+$activeState = if (Test-Path -LiteralPath $primaryState) {
+    $primaryState
+} elseif (Test-Path -LiteralPath $legacyState) {
+    $legacyState
+} else {
+    $primaryState
+}
+
+$jvmsExe = Join-Path $activeState 'tools\jvms\jvms.exe'
 $fallbacks = @{
-    uv = @("$env:USERPROFILE\.local\bin\uv.exe")
-    nvm = @("$env:LOCALAPPDATA\Author Software\nvm\nvm.exe", "$env:APPDATA\nvm\nvm.exe")
-    jvms = @($jvmsExe)
+    uv   = @("$env:USERPROFILE\.local\bin\uv.exe")
+    nvm  = @("$env:LOCALAPPDATA\Author Software\nvm\nvm.exe", "$env:APPDATA\nvm\nvm.exe")
+    fnm  = @("$env:LOCALAPPDATA\fnm\fnm.exe", "$env:USERPROFILE\.cargo\bin\fnm.exe")
+    jvms = @(
+        (Join-Path $primaryState 'tools\jvms\jvms.exe'),
+        (Join-Path $legacyState 'tools\jvms\jvms.exe')
+    )
 }
 if ($env:NVM_HOME) { $fallbacks.nvm = @("$env:NVM_HOME\nvm.exe") + $fallbacks.nvm }
 
@@ -100,14 +122,14 @@ function Find-DeveloperTool([string]$Name) {
         Select-Object -First 1
     if ($cmd) { return $cmd.Source }
     foreach ($candidate in $fallbacks[$Name]) {
-        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+        if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { return $candidate }
     }
 }
 
 if ($PrintRules) {
-    $config = Join-Path $env:USERPROFILE '.better-ai-windows\config.json'
+    $config = Join-Path $activeState 'config.json'
     if (-not $RootMap -and (Test-Path -LiteralPath $config -PathType Leaf)) {
-        # Reuse the map recorded by baw zone. Never replace a broken config.
+        # Reuse the map recorded by wloom zone. Never replace a broken config.
         try {
             $saved = [IO.File]::ReadAllText($config) | ConvertFrom-Json
             if ($saved.root_map -is [string] -and $saved.root_map -and
@@ -143,11 +165,13 @@ if ($PrintRules) {
 }
 
 $conflicts = @{
-    nvm = @('node', 'fnm', 'volta', 'nvs')
-    jvms = @('java', 'javac')
+    mise = @('nvm', 'fnm', 'jvms')
+    nvm   = @('node', 'fnm', 'volta', 'nvs')
+    fnm   = @('nvm', 'volta', 'nvs')
+    jvms  = @('java', 'javac')
     msys2 = @('gcc', 'clang', 'cl')
 }
-$environmentHints = @{ nvm = @('NVM_HOME', 'NVM_SYMLINK'); jvms = @('JAVA_HOME') }
+$environmentHints = @{ mise = @('MISE_DATA_DIR'); nvm = @('NVM_HOME', 'NVM_SYMLINK'); fnm = @('FNM_DIR'); jvms = @('JAVA_HOME') }
 $missing = @()
 $review = @()
 foreach ($name in $selected) {

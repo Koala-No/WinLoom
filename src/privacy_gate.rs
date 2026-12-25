@@ -1,4 +1,4 @@
-//! Dual-layer anti-leak privacy gate for WinSprig.
+//! Dual-layer anti-leak privacy gate for WinLoom (`wloom privacy-gate`).
 //!
 //! Layer 1 (public generic rules): tracked files + git commit metadata for secrets/tokens,
 //! real Windows user paths, private LAN IPs, personal emails.
@@ -207,31 +207,49 @@ pub fn scan_repo(repo_dir: &Path, local_denylist_path: Option<&Path>, check_git:
     findings
 }
 
+pub fn install_pre_commit_hook(repo_dir: &Path) -> Result<PathBuf, String> {
+    let hooks_dir = repo_dir.join(".git").join("hooks");
+    if !hooks_dir.is_dir() {
+        return Err(format!("Git hooks directory not found at {}", hooks_dir.display()));
+    }
+    let hook = hooks_dir.join("pre-commit");
+    let script = "#!/bin/sh\n# WinLoom anti-leak privacy gate pre-commit check\nif command -v wloom >/dev/null 2>&1; then\n  wloom privacy-gate --repo . --skip-git\nelif [ -x ./target/release/wloom.exe ]; then\n  ./target/release/wloom.exe privacy-gate --repo . --skip-git\nfi\n";
+    fs::write(&hook, script).map_err(|e| format!("failed to write pre-commit hook: {e}"))?;
+    Ok(hook)
+}
+
 pub fn run(args: &[String]) -> i32 {
     let mut repo = ".".to_string();
     let mut denylist = String::new();
     let mut skip_git = false;
+    let mut install_hook = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => {
-                if i + 1 < args.len() {
-                    i += 1;
-                    repo = args[i].clone();
-                }
+            "--repo" if i + 1 < args.len() => {
+                i += 1;
+                repo = args[i].clone();
             }
-            "--local-denylist" => {
-                if i + 1 < args.len() {
-                    i += 1;
-                    denylist = args[i].clone();
-                }
+            "--local-denylist" if i + 1 < args.len() => {
+                i += 1;
+                denylist = args[i].clone();
             }
             "--skip-git" => skip_git = true,
+            "--install-hook" => install_hook = true,
             _ => {}
         }
         i += 1;
     }
     let repo_dir = std::path::absolute(Path::new(&repo)).unwrap_or_else(|_| PathBuf::from(&repo));
+    if install_hook {
+        match install_pre_commit_hook(&repo_dir) {
+            Ok(p) => println!("[OK] Installed pre-commit privacy hook at {}", p.display()),
+            Err(e) => {
+                eprintln!("[ERR] {e}");
+                return 1;
+            }
+        }
+    }
     let deny_path = if denylist.is_empty() { None } else { Some(std::path::absolute(Path::new(&denylist)).unwrap_or_else(|_| PathBuf::from(&denylist))) };
     let findings = scan_repo(&repo_dir, deny_path.as_deref(), !skip_git);
     if findings.is_empty() {
@@ -252,7 +270,6 @@ mod tests {
 
     #[test]
     fn scan_text_blocks_secrets_paths_ips_emails_and_denylist() {
-        // Build the flagged strings at runtime so this source file itself stays clean for the privacy gate.
         let bs = char::from(92).to_string();
         let user_dir = ["Us", "ers"].concat();
         let text = format!(
@@ -287,9 +304,9 @@ mod tests {
         assert!(!is_safe_email(&format!("someone{at}gmail.com")));
         assert!(!is_safe_email(&format!("12345{at}localhost")));
     }
+
     #[test]
     fn regexes_are_case_insensitive_like_python_version() {
-        // T-010 review: old privacy-gate.py used re.IGNORECASE; keep parity for lowercase paths / uppercase emails.
         let bs = char::from(92).to_string();
         let user_dir = ["us", "ers"].concat();
         let text = format!("path c:{bs}{user_dir}{bs}realname{bs}x.txt\nmail SOMEONE{}GMAIL.COM\n", "@");
@@ -298,5 +315,4 @@ mod tests {
         assert!(rules.contains(&"real-user-path"), "lowercase user path must be flagged: {rules:?}");
         assert!(rules.contains(&"personal-email"), "uppercase email must be flagged: {rules:?}");
     }
-
 }

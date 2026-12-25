@@ -7,12 +7,23 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$StateDir = (Join-Path $env:USERPROFILE '.better-ai-windows'),
+    [string]$StateDir = '',
     [switch]$Restore,
     [switch]$DryRun
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Resolve-DefaultStateDir([string]$Explicit) {
+    if ($Explicit) { return $Explicit }
+    $primary = Join-Path $env:USERPROFILE '.winloom'
+    $legacy = Join-Path $env:USERPROFILE '.better-ai-windows'
+    if (Test-Path -LiteralPath $primary) { return $primary }
+    if (Test-Path -LiteralPath $legacy) { return $legacy }
+    return $primary
+}
+
+$StateDir = Resolve-DefaultStateDir -Explicit $StateDir
 $backupDir = Join-Path $StateDir 'backups\privacy-hkcu'
 $snapshotFile = Join-Path $backupDir 'hkcu-snapshot.json'
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)

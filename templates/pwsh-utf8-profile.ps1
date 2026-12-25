@@ -1,4 +1,4 @@
-﻿# BEGIN:better-ai-windows
+﻿# BEGIN:winloom
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [Console]::InputEncoding  = $utf8NoBom
 [Console]::OutputEncoding = $utf8NoBom
@@ -13,4 +13,12 @@ if ($env:SCOOP) {
         $env:PATH = "$scoopShims;$env:PATH"
     }
 }
-# END:better-ai-windows
+foreach ($wlBin in @(
+    (Join-Path $env:USERPROFILE '.winloom\bin'),
+    (Join-Path $env:USERPROFILE '.better-ai-windows\bin')
+)) {
+    if ((Test-Path $wlBin) -and (($env:PATH -split ';') -notcontains $wlBin)) {
+        $env:PATH = "$wlBin;$env:PATH"
+    }
+}
+# END:winloom
