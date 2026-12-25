@@ -1,8 +1,8 @@
 [package]
 name = "baw"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
-description = "Better AI Windows CLI (Rust): doctor / zone / agent-sync / privacy-gate"
+description = "WinSprig CLI (Rust): doctor / zone / agent-sync / privacy-gate"
 license = "MIT"
 
 [[bin]]
@@ -18,3 +18,6 @@ regex = "1"
 opt-level = "s"
 lto = true
 strip = true
+
+[build-dependencies]
+winresource = "0.1.17"

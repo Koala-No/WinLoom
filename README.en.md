@@ -1,4 +1,11 @@
-# Better AI Windows
+<img src="assets/winsprig.png" width="96" alt="WinSprig">
+
+# WinSprig
+
+An independent fork of [Better AI Windows](https://github.com/ziqingziqing/better-ai-windows) maintained by Koala-No. v1.2 adds optional developer setup.
+
+[Download Windows x64](https://github.com/Koala-No/better-ai-windows/releases/latest) · Extract and run `.aw.exe doctor`
+
 
 [![Platform: Windows 10/11](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](SKILL.md)
 [![Agent-First](https://img.shields.io/badge/Agent--First-Skill%20%2B%20Modules-7C3AED.svg)](SKILL.md)
@@ -51,14 +58,14 @@ You can run the two modes separately. For example, create a map with Standard's 
 Hand this prompt to **any AI Coding Agent** running on your Windows PC:
 
 ```text
-Clone and read SKILL.md from https://github.com/ziqingziqing/better-ai-windows.
+Clone and read SKILL.md from https://github.com/Koala-No/better-ai-windows.
 First run a read-only doctor check on my Windows PC, ask my preferences, and then upgrade my machine step by step.
 ```
 
 Or run the read-only doctor check directly from PowerShell (`bootstrap.ps1` looks for `baw.exe` and, if Rust is installed, builds it with `cargo build --release`):
 
 ```powershell
-git clone https://github.com/ziqingziqing/better-ai-windows.git
+git clone https://github.com/Koala-No/better-ai-windows.git
 cd better-ai-windows
 powershell -ExecutionPolicy Bypass -File .\bootstrap.ps1 -DoctorOnly
 ```

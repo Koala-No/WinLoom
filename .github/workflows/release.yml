@@ -1,0 +1,47 @@
+name: WinSprig release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tagged version and test
+        run: |
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          if ("v$($metadata.packages[0].version)" -ne $env:GITHUB_REF_NAME) { throw "Tag and Cargo version differ" }
+          cargo test --locked
+      - name: Test developer profile on PowerShell 7
+        env:
+          BAW_TEST_POWERSHELL: pwsh.exe
+        run: cargo test --locked --test developer_profile
+      - run: cargo build --locked --release
+      - run: ./target/release/baw.exe privacy-gate --repo .
+      - name: Package and smoke-test Windows x64
+        run: |
+          $name = "WinSprig-$env:GITHUB_REF_NAME-windows-x64"
+          New-Item -ItemType Directory $name
+          Copy-Item target/release/baw.exe,bootstrap.ps1,LICENSE,README*.md,SKILL.md,scripts,templates,assets,skills,.claude-plugin -Destination $name -Recurse
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+          Expand-Archive "$name.zip" -DestinationPath smoke
+          Set-Location "smoke/$name"
+          if (!(Test-Path LICENSE)) { throw "Missing license" }
+          powershell -NoProfile -ExecutionPolicy Bypass -File ./bootstrap.ps1 -DoctorOnly
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Set-Location ../..
+          "$((Get-FileHash "$name.zip").Hash.ToLower())  $name.zip" | Set-Content SHA256SUMS.txt -Encoding ascii
+      - name: Publish Windows ZIP and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME "WinSprig-$env:GITHUB_REF_NAME-windows-x64.zip" SHA256SUMS.txt --verify-tag --title "WinSprig（芽窗）$env:GITHUB_REF_NAME" --notes 'Windows x64 便携版。解压后在 PowerShell 中运行 `.\baw.exe doctor` 做只读体检。开发模式可按需启用。由 Koala-No 基于 Better AI Windows 独立维护。'

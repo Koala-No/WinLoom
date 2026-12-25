@@ -1,4 +1,4 @@
-# Contributing to Better AI Windows
+# Contributing to WinSprig
 
 Thank you for helping make Windows a first-class home for AI Coding Agents!
 
@@ -17,4 +17,4 @@ Thank you for helping make Windows a first-class home for AI Coding Agents!
 
 ## Maintainers & Credits
 
-Created and maintained by **Hanqing (汉卿)** & **Gemini**, with contributions from **DeepSeek (肥鱼)**.
+WinSprig is maintained by Koala-No. The original project was created by **Hanqing (汉卿)** & **Gemini**, with contributions from **DeepSeek (肥鱼)**.

@@ -57,7 +57,14 @@ function Install-PortableJvms {
     $ProgressPreference = 'SilentlyContinue'
     try {
         Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip -TimeoutSec 120
-        if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $sha256) {
+        $stream = [IO.File]::OpenRead($zip)
+        try {
+            $hasher = [Security.Cryptography.SHA256]::Create()
+            try {
+                $actual = [BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-', '')
+            } finally { $hasher.Dispose() }
+        } finally { $stream.Dispose() }
+        if ($actual -ne $sha256) {
             throw 'JVMS SHA-256 mismatch. Download discarded.'
         }
         Add-Type -AssemblyName System.IO.Compression.FileSystem

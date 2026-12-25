@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Better AI Windows — optional CLI bootstrapper (PowerShell 5.1 & 7 compatible).
+    WinSprig — optional CLI bootstrapper (PowerShell 5.1 & 7 compatible).
 .DESCRIPTION
     Resolves the Rust `baw.exe` CLI (repo root -> target\release -> PATH; builds it with
     `cargo build --release` when Rust is installed), runs `baw doctor`, and optionally
@@ -72,7 +72,7 @@ if (-not $baw) {
 }
 if (-not $baw) {
     Write-Warning 'baw.exe not found and Rust/cargo is not installed.'
-    Write-Host 'Option A: download baw.exe from https://github.com/ziqingziqing/better-ai-windows/releases and place it next to bootstrap.ps1' -ForegroundColor Yellow
+    Write-Host 'Option A: download baw.exe from https://github.com/Koala-No/better-ai-windows/releases and place it next to bootstrap.ps1' -ForegroundColor Yellow
     Write-Host 'Option B: install Rust:  winget install --id Rustlang.Rustup --scope user --accept-package-agreements --accept-source-agreements' -ForegroundColor Cyan
     exit 1
 }

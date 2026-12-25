@@ -34,7 +34,7 @@ fn version_flag_prints_version() {
     let out = baw().arg("--version").output().unwrap();
     assert!(out.status.success());
     let s = String::from_utf8_lossy(&out.stdout);
-    assert!(s.trim().starts_with("baw 1.1.0"), "got: {s}");
+    assert!(s.trim().starts_with("baw 1.2.0"), "got: {s}");
 }
 
 #[test]
@@ -78,11 +78,11 @@ fn python_helpers_are_gone_and_docs_agree_on_version() {
         assert!(!root.join(rel).exists(), "python script should be removed: {rel}");
     }
     let plugin: serde_json::Value = serde_json::from_str(&fs::read_to_string(root.join(".claude-plugin/plugin.json")).unwrap()).unwrap();
-    assert_eq!(plugin["version"], "1.1.0");
-    assert_eq!(plugin["name"], "better-ai-windows");
+    assert_eq!(plugin["version"], "1.2.0");
+    assert_eq!(plugin["name"], "winsprig");
     let cargo = fs::read_to_string(root.join("Cargo.toml")).unwrap();
-    assert!(cargo.contains("version = \"1.1.0\""));
-    for rel in ["SKILL.md", "README.md", "README.en.md", "skills/better-ai-windows/SKILL.md"] {
+    assert!(cargo.contains("version = \"1.2.0\""));
+    for rel in ["SKILL.md", "README.md", "README.en.md", "skills/winsprig/SKILL.md"] {
         let text = fs::read_to_string(root.join(rel)).unwrap();
         assert!(!text.contains("doctor.py"), "{rel} still references doctor.py");
         assert!(!text.contains("privacy-gate.py"), "{rel} still references privacy-gate.py");
@@ -93,9 +93,9 @@ fn python_helpers_are_gone_and_docs_agree_on_version() {
 fn skill_mirror_ci_template_and_credits_stay_consistent() {
     let root = repo_root();
     let skill = fs::read_to_string(root.join("SKILL.md")).unwrap();
-    let nested = fs::read_to_string(root.join("skills/better-ai-windows/SKILL.md")).unwrap();
-    assert_eq!(skill, nested, "skills/better-ai-windows/SKILL.md must mirror root SKILL.md");
-    assert!(skill.contains("name: better-ai-windows"));
+    let nested = fs::read_to_string(root.join("skills/winsprig/SKILL.md")).unwrap();
+    assert_eq!(skill, nested, "skills/winsprig/SKILL.md must mirror root SKILL.md");
+    assert!(skill.contains("name: winsprig"));
     assert!(skill.contains("baw doctor --save-before") && skill.contains("baw agent-sync sync") && skill.contains("baw zone"));
     for rel in ["bootstrap.ps1", "scripts/modules/01-cli-scoop.ps1", "scripts/modules/02-search-everything.ps1", "scripts/modules/03-os-unlock.ps1", "scripts/modules/04-mac-feel.ps1", "scripts/modules/06-privacy-safe.ps1"] {
         assert!(root.join(rel).is_file(), "referenced module missing: {rel}");

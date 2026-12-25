@@ -1,4 +1,11 @@
-# Better AI Windows（更强的 AI Windows）
+<img src="assets/winsprig.png" width="96" alt="WinSprig">
+
+# WinSprig（芽窗）
+
+由 Koala-No 独立维护，基于 [Better AI Windows](https://github.com/ziqingziqing/better-ai-windows)。v1.2 新增可选的开发模式。
+
+[下载 Windows x64 便携版](https://github.com/Koala-No/better-ai-windows/releases/latest) · 解压后在 PowerShell 中运行 `.aw.exe doctor`
+
 
 [![Platform: Windows 10/11](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6.svg)](SKILL.md)
 [![Agent-First](https://img.shields.io/badge/Agent--First-Skill%20%2B%20Modules-7C3AED.svg)](SKILL.md)
@@ -51,14 +58,14 @@ uv 和 nvm 装好后，按项目要求选择 Python 和 Node.js 版本。MSYS2 �
 你不需要啃几千字配置教程，也不用盲跑黑盒批处理。打开你正在用的**任意 AI Coding Agent**，把下面这句话发给它：
 
 ```text
-请克隆并阅读 https://github.com/ziqingziqing/better-ai-windows 里的 SKILL.md，
+请克隆并阅读 https://github.com/Koala-No/better-ai-windows 里的 SKILL.md，
 先帮我的电脑做一次只读体检，再问我偏好，然后一步步把我的 Windows 升级为更强的 AI Windows。
 ```
 
 也可以直接本地跑只读体检（`bootstrap.ps1` 会自动找 `baw.exe`；找不到但装了 Rust 就用 `cargo build --release` 自动编）：
 
 ```powershell
-git clone https://github.com/ziqingziqing/better-ai-windows.git
+git clone https://github.com/Koala-No/better-ai-windows.git
 cd better-ai-windows
 powershell -ExecutionPolicy Bypass -File .\bootstrap.ps1 -DoctorOnly
 ```
@@ -84,7 +91,7 @@ baw --version
 
 ## 为什么 Windows 需要它？
 
-| 痛点 | 传统 Windows 默认态 | 升级为 Better AI Windows 后 |
+| 痛点 | 传统 Windows 默认态 | 升级为 WinSprig 后 |
 |---|---|---|
 | **编码与路径地狱** | GBK 乱码、260 字符长路径报错、建软链撞权限墙 | PowerShell 5.1/7 双 UTF-8 Profile + `PYTHONUTF8=1` + 开发者模式 + Win32 长路径 |
 | **包管理与 CLI 残缺** | 到处找 `.exe` 点下一步，`git diff`/`bat` 分页卡死 Agent | **Scoop** 用户态包管理（Win 版 Homebrew，零 UAC）+ `rg/fd/jq/fzf/bat/7z` + 自动禁分页 |

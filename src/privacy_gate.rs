@@ -1,4 +1,4 @@
-//! Dual-layer anti-leak privacy gate for Better AI Windows.
+//! Dual-layer anti-leak privacy gate for WinSprig.
 //!
 //! Layer 1 (public generic rules): tracked files + git commit metadata for secrets/tokens,
 //! real Windows user paths, private LAN IPs, personal emails.

@@ -94,7 +94,7 @@ fn developer_preview_needs_no_build_or_installer() {
         for name in ["uv", "nvm", "jvms", "msys2", "task"] {
             assert!(log.contains(name), "{log}");
         }
-        assert!(!log.contains("Better AI Windows Doctor"));
+        assert!(!log.contains("WinSprig Doctor"));
         assert!(!f.0.join("calls.txt").exists());
         assert!(!f.0.join(".better-ai-windows").exists());
     }

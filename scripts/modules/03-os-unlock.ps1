@@ -365,7 +365,7 @@ if (Test-Path `$evExe) {
     }
 }
 
-Write-Host "[DONE] Better AI Windows elevated unlock complete. Firewall/network/proxy/RDP untouched." -ForegroundColor Cyan
+Write-Host "[DONE] WinSprig elevated unlock complete. Firewall/network/proxy/RDP untouched." -ForegroundColor Cyan
 "@
 
 $utf8BomOut = New-Object System.Text.UTF8Encoding($true)

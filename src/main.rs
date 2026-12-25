@@ -1,4 +1,4 @@
-//! Better AI Windows CLI (`baw`) — single zero-Python binary.
+//! WinSprig CLI (`baw`) — single zero-Python binary.
 //!
 //! Subcommands:
 //!   baw doctor  [--json] [--save-before] [--save-after] [--report PATH] [--state-dir DIR]
@@ -16,7 +16,7 @@ use std::process::ExitCode;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn help() {
-    println!("baw {VERSION} — Better AI Windows CLI");
+    println!("baw {VERSION} — WinSprig CLI");
     println!();
     println!("USAGE:");
     println!("  baw doctor  [--json] [--save-before] [--save-after] [--report PATH] [--state-dir DIR]");

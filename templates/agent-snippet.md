@@ -1,4 +1,4 @@
-## Better AI Windows — Agent Environment Reference
+## WinSprig — Agent Environment Reference
 
 - **CLI**: `baw doctor` (read-only snapshot + before/after report), `baw zone`, `baw agent-sync`, `baw privacy-gate` — one Rust binary, no Python.
 - **Asset Map (Disk = Truth)**: Start at `{root_map}` or run `baw zone find <keyword>` / `baw zone audit` (or `zone ...` when the shim is installed).

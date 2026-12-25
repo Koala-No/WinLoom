@@ -1,11 +1,11 @@
 ---
-name: better-ai-windows
+name: winsprig
 description: Turn any Windows 10/11 PC into a MacBook-grade, Agent-native workstation. Guides any Coding Agent (Claude Code, Antigravity, Codex, Cursor, Windsurf, Cline, DSH) to inspect, upgrade, verify, and sync Windows environments safely with dry-run, backup, and rollback.
 ---
 
-# Better AI Windows — Agent Setup Driver
+# WinSprig — Agent Setup Driver
 
-Use this skill whenever a user asks you to upgrade, optimize, or configure their Windows 10/11 machine for AI Coding Agents using `better-ai-windows`.
+Use this skill whenever a user asks you to upgrade, optimize, or configure their Windows 10/11 machine for AI Coding Agents using `winsprig`.
 
 > **v1.1 (Rust core)**: the helper CLIs are now a single native binary `baw.exe` (`doctor` / `zone` / `agent-sync` / `privacy-gate`) — **no Python required**. Commands below assume `baw` is on PATH; otherwise run `.\baw.exe <command>` from the repo root (or `target\release\baw.exe` after `cargo build --release`).
 
